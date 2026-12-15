@@ -1,0 +1,380 @@
+'use strict';
+(() => {
+const $ = id => document.getElementById(id);
+const DAY = 864e5, MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const CATS = [
+  { name: 'Type', tags: ['Pebbles', 'Hard', 'Normal', 'Soft', 'Diarrhea'] },
+  { name: 'Feel', tags: ['Easy', 'Struggle', 'Pain'] },
+  { name: 'Cycle', tags: ['Before period', 'During period', 'After period'] },
+  { name: 'Triggers', tags: ['Had caffeine', 'Had dairy', 'Lots of fruit', 'Took Adderall', 'Took fiber', 'Laxative', 'Stool softener', 'Big meal'] }
+];
+const TAGS = CATS.flatMap(c => c.tags);
+const KEY = 'plog.v1', PREV = 'plog.v1.prev', TMP = 'plog.v1.tmp', SET = 'plog.settings';
+const pad = n => String(n).padStart(2, '0');
+const todayStr = () => { const d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); };
+const nowTime = () => { const d = new Date(); return pad(d.getHours()) + ':' + pad(d.getMinutes()); };
+const dn = s => { const [y, m, d] = s.split('-').map(Number); return Math.round(Date.UTC(y, m - 1, d) / DAY); };
+const fromDn = n => { const d = new Date(n * DAY); return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate()); };
+const fmt = s => { const d = new Date(dn(s) * DAY); return WD[d.getUTCDay()] + ', ' + MON[d.getUTCMonth()] + ' ' + d.getUTCDate(); };
+const fmtY = s => fmt(s) + ', ' + s.slice(0, 4);
+const fmtT = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); const ap = h < 12 ? 'am' : 'pm'; h = h % 12 || 12; return h + ':' + pad(m) + ap; };
+const validDate = s => { if (!/^\d{4}-\d\d-\d\d$/.test(s)) return false; const [y, m, d] = s.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCMonth() === m - 1 && x.getUTCDate() === d && y >= 2000 && s <= todayStr(); };
+const validEntry = e => e && validDate(e.d) && (e.t === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(e.t)) && typeof e.n === 'string' && e.n.length <= 80 && (e.k === 'bm' || e.k === 'gap') && typeof e.id === 'string' && /^[a-z0-9]{6,30}$/.test(e.id);
+const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const clean = e => ({ id: typeof e.id === 'string' && /^[a-z0-9]{6,30}$/.test(e.id) ? e.id : newId(), d: String(e.d || ''), t: String(e.t || ''), n: String(e.n || '').slice(0, 80), k: e.k === 'gap' ? 'gap' : 'bm' });
+const sortAsc = (a, b) => a.d !== b.d ? (a.d < b.d ? -1 : 1) : ((a.t || '') < (b.t || '') ? -1 : (a.t || '') > (b.t || '') ? 1 : 0);
+
+/* ---------- storage: validated, verified, with last-good copy ---------- */
+let entries = [], settings = { alert: true, lastBackup: '' }, recovered = '';
+function readKey(k) {
+  try { const raw = localStorage.getItem(k); if (!raw) return null; const j = JSON.parse(raw); if (!j || j.v !== 1 || !Array.isArray(j.entries)) return null; return j.entries; } catch (e) { return null; }
+}
+function load() {
+  let list = readKey(KEY);
+  if (list === null && localStorage.getItem(KEY)) { list = readKey(PREV); recovered = list ? 'Your saved log was damaged, so the last good copy was restored.' : 'Your saved log was damaged and couldn’t be recovered. Restore from a backup in Settings.'; }
+  list = list || [];
+  let bad = 0; entries = [];
+  for (const e of list) { const c = clean(e); if (validEntry(c)) entries.push(c); else bad++; }
+  if (bad) recovered += (recovered ? ' ' : '') + bad + ' invalid entr' + (bad > 1 ? 'ies were' : 'y was') + ' skipped.';
+  try { const s = JSON.parse(localStorage.getItem(SET) || '{}'); settings = { alert: s.alert !== false, lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '' }; } catch (e) {}
+}
+function persist() {
+  const data = JSON.stringify({ v: 1, saved: Date.now(), entries });
+  try {
+    localStorage.setItem(TMP, data);
+    if (localStorage.getItem(TMP) !== data) throw new Error('verify');
+    const cur = localStorage.getItem(KEY);
+    if (cur && readKey(KEY)) localStorage.setItem(PREV, cur);
+    localStorage.setItem(KEY, data);
+    localStorage.removeItem(TMP);
+    return true;
+  } catch (e) { toast('Couldn’t save — your phone’s storage may be full'); return false; }
+}
+function saveSettings() { try { localStorage.setItem(SET, JSON.stringify(settings)); } catch (e) {} }
+function commit(mutator, msg, undoFn) {
+  const before = entries.slice();
+  mutator();
+  if (!persist()) { entries = before; render(); return false; }
+  render(); if (msg) toast(msg, undoFn); return true;
+}
+
+/* ---------- toast ---------- */
+let undo = null, tTimer = 0;
+function toast(msg, fn) { $('tMsg').textContent = msg; undo = fn || null; $('tUndo').classList.toggle('hide', !fn); $('toast').classList.remove('hide'); clearTimeout(tTimer); tTimer = setTimeout(() => { $('toast').classList.add('hide'); undo = null; }, 6000); }
+$('tUndo').onclick = () => { const f = undo; undo = null; $('toast').classList.add('hide'); if (f) f(); };
+
+/* ---------- analysis ---------- */
+function analyse() {
+  const bm = entries.filter(e => e.k === 'bm').sort(sortAsc);
+  const marks = entries.filter(e => e.k === 'gap').map(e => dn(e.d));
+  const gaps = []; let covered = 0;
+  for (let i = 1; i < bm.length; i++) { const a = dn(bm[i - 1].d), b = dn(bm[i].d); if (marks.some(g => g > a && g <= b)) continue; gaps.push(b - a); covered += b - a; }
+  const pos = gaps.filter(g => g > 0).sort((a, b) => a - b);
+  const p90 = pos.length >= 10 ? pos[Math.ceil(.9 * pos.length) - 1] : null;
+  return { bm, pos, covered, p90 };
+}
+
+/* ---------- views ---------- */
+let view = 'home', lastView = 'home';
+$('seeIns').onclick = () => show('ins');
+document.querySelectorAll('.gear').forEach(b => b.onclick = () => { lastView = view; show('set'); });
+$('setDone').onclick = () => show(lastView);
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => show(b.dataset.v));
+function show(v) {
+  view = v;
+  ['home', 'cal', 'ins', 'set'].forEach(x => $('v-' + x).classList.toggle('hide', x !== v));
+  document.querySelector('nav').classList.toggle('hide', v === 'set');
+  document.querySelectorAll('nav button').forEach(b => b.dataset.v === v ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
+  const el = $('v-' + v); el.classList.remove('view'); void el.offsetWidth; el.classList.add('view');
+  scrollTo(0, 0); render();
+}
+
+/* ---------- tags ---------- */
+const picked = new Set();
+let cat = 0;
+function renderSeg() {
+  $('seg').querySelectorAll('button').forEach(b => b.remove());
+  CATS.forEach((c, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', i === cat);
+    b.textContent = c.name; const n = c.tags.filter(t => picked.has(t)).length;
+    if (n) { const x = document.createElement('b'); x.textContent = n; b.append(x); }
+    b.onclick = () => { if (cat !== i) { cat = i; renderSeg(); renderWheel(); } };
+    $('seg').append(b);
+  });
+  $('segI').style.transform = 'translateX(' + (cat * 100) + '%)';
+}
+function renderWheel() {
+  $('wheel').querySelectorAll('.tag').forEach(b => b.remove());
+  const tags = CATS[cat].tags, n = tags.length, off = n === 2 ? 90 : 0, size = n >= 7 ? 21 : n >= 5 ? 24 : 26;
+  $('wheel').style.setProperty('--sz', size + '%'); $('wheel').style.setProperty('--r', (37 / size * 100).toFixed(0) + '%'); $('wheel').classList.toggle('many', n >= 7);
+  tags.forEach((t, i) => {
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.dataset.t = t; b.textContent = t;
+    b.setAttribute('aria-pressed', picked.has(t));
+    b.style.setProperty('--a', (off + i * 360 / n) + 'deg'); b.style.setProperty('--d', (i * 60) + 'ms');
+    $('wheel').append(b);
+  });
+}
+$('wheel').onclick = e => { const b = e.target.closest('.tag'); if (!b) return; const t = b.dataset.t; picked.has(t) ? picked.delete(t) : picked.add(t); b.setAttribute('aria-pressed', picked.has(t)); renderSeg(); };
+renderSeg(); renderWheel();
+
+function render() {
+  const A = analyse(), { bm, pos, covered, p90 } = A, t = dn(todayStr());
+  $('saved').textContent = $('saved2').textContent = $('saved3').textContent = bm.length + (bm.length === 1 ? ' entry' : ' entries');
+  setGauge(0, null);
+  // ---- home
+  const alertEl = $('alert'); alertEl.classList.add('hide');
+  if (recovered) { alertEl.textContent = recovered; alertEl.classList.remove('hide'); }
+  if (!bm.length) { $('lead').textContent = 'No entries yet'; $('pred').textContent = '—'; $('sub').textContent = 'Import your history in Settings, or tap Log now.'; $('week').innerHTML = ''; }
+  else {
+    const last = bm[bm.length - 1], s = t - dn(last.d);
+    const ago = s === 0 ? 'today' : s === 1 ? 'yesterday' : s + ' days ago';
+    if (pos.length < 5) { $('lead').textContent = 'Last entry ' + ago; $('pred').textContent = 'Need more data'; $('sub').textContent = 'Predictions start after 6 entries.'; $('week').innerHTML = ''; }
+    else {
+      const startK = s === 0 ? 1 : 0, base = pos.filter(g => g >= Math.max(s, 1)).length;
+      const rows = []; let cum = 0, by50 = null;
+      for (let k = startK; k < startK + 5; k++) { const g = s + k, p = base ? pos.filter(x => x === g).length / base : 0; cum += p; const d = fromDn(t + k); rows.push({ d, p, k }); if (by50 == null && cum >= .5) by50 = d; }
+      if (base < 3) { $('lead').textContent = 'Last entry ' + ago; $('pred').textContent = 'Longer than usual'; $('sub').textContent = 'This is longer than almost all your past gaps, so the odds below are rough.'; }
+      else { $('lead').textContent = 'Most likely next day'; $('pred').textContent = by50 ? (by50 === todayStr() ? 'Today' : fmt(by50)) : 'After ' + fmt(rows[rows.length - 1].d); $('sub').textContent = '50% chance by then. Last entry ' + ago + (last.t ? ' at ' + fmtT(last.t) : '') + '.'; }
+      const mx = Math.max(...rows.map(r => r.p), .01);
+      const topP = Math.max(...rows.map(r => r.p));
+      requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.ring').forEach(r => r.style.setProperty('--p', r.dataset.p))));
+      $('week').innerHTML = rows.map(r => { const pc = Math.round(r.p * 100); return '<div><div class="ring' + (r.p === topP && pc ? ' top1' : '') + '" data-p="' + pc + '"><b>' + pc + '%</b></div><strong>' + (r.k === 0 ? 'Today' : r.k === 1 ? 'Tmrw' : fmt(r.d).slice(0, 3)) + '</strong><span>' + MON[+r.d.slice(5, 7) - 1] + ' ' + Number(r.d.slice(8)) + '</span></div>'; }).join('');
+    }
+    setGauge(s, A);
+    if (settings.alert && p90 && s > p90) { alertEl.textContent = (recovered ? recovered + ' ' : '') + 'It’s been ' + s + ' days. That’s longer than 90% of your past gaps (' + p90 + ' days).'; alertEl.classList.remove('hide'); }
+    try { if ('setAppBadge' in navigator) (settings.alert && p90 && s > p90) ? navigator.setAppBadge(1) : navigator.clearAppBadge(); } catch (e) {}
+  }
+  const timed = bm.filter(e => e.t).map(e => { const [h, m] = e.t.split(':').map(Number); return h * 60 + m; }).sort((a, b) => a - b);
+  const mm = x => fmtT(pad(Math.floor(x / 60)) + ':' + pad(x % 60));
+  { const med = pos.length ? pos[Math.floor((pos.length - 1) / 2)] : 0, wk = bm.filter(e => t - dn(e.d) < 7).length, rec = bm.filter(e => t - dn(e.d) < 90).length / 90 * 7;
+    const q = $('qs'); q.textContent = '';
+    (bm.length ? [[med ? med + ' days' : '—', 'usual gap'], [String(wk), 'last 7 days'], [rec.toFixed(1) + '/wk', 'last 90 days']] : []).forEach(([v, l]) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = v; s.textContent = l; d.append(b, s); q.append(d); });
+    $('seeIns').classList.toggle('hide', !bm.length); }
+  $('timeHint').textContent = timed.length >= 8 ? 'Usual time: ' + mm(timed[Math.floor(.25 * (timed.length - 1))]) + ' to ' + mm(timed[Math.floor(.75 * (timed.length - 1))]) + ' (middle half of ' + timed.length + ' timed entries).' : 'Time of day: ' + timed.length + ' of 8 timed entries. Log now saves the time, and after 8 you’ll see your usual time.';
+  $('alertOn').checked = settings.alert;
+  $('alertInfo').textContent = p90 ? 'You’ll see a warning on the Home screen and a badge on the app icon (where your phone supports it) after ' + p90 + ' days.' : 'Needs at least 11 entries to set your usual limit.';
+  if (settings.lastBackup === '' && entries.length >= 20 || settings.lastBackup && t - dn(settings.lastBackup) > 30 && entries.length) $('bkMsg').textContent = settings.lastBackup ? 'Last backup: ' + fmtY(settings.lastBackup) + '. Time for a new one.' : 'You haven’t saved a backup yet.';
+  else if (settings.lastBackup) $('bkMsg').textContent = 'Last backup: ' + fmtY(settings.lastBackup) + '.';
+  if (view === 'cal') renderCal();
+  if (view === 'ins') { renderStats(A); renderInsights(A); }
+}
+
+/* ---------- gauge ---------- */
+function setGauge(s, A) {
+  const med = A && A.pos.length ? A.pos[Math.floor((A.pos.length - 1) / 2)] : 0;
+  const end = A ? (A.p90 || Math.max(med * 2, 7)) : 7;
+  const pt = f => { const th = Math.PI * (1 - Math.min(Math.max(f, 0), 1)); return [110 + 90 * Math.cos(th), 110 - 90 * Math.sin(th)]; };
+  const f = A ? s / end : 0, [x, y] = pt(f), [ux, uy] = pt(med / end);
+  $('arc').setAttribute('stroke-dasharray', (Math.min(f, 1) * 100).toFixed(1) + ' 300'); $('arc').style.visibility = f > 0 ? 'visible' : 'hidden';
+  $('dot').setAttribute('cx', x.toFixed(1)); $('dot').setAttribute('cy', y.toFixed(1));
+  $('usual').classList.toggle('hide', !med);
+  if (med) { $('usual').setAttribute('cx', ux.toFixed(1)); $('usual').setAttribute('cy', uy.toFixed(1)); }
+  $('endR').textContent = A && A.p90 ? 'Overdue at ' + A.p90 + ' days' : 'Overdue';
+}
+
+/* ---------- calendar ---------- */
+let calY, calM, selDay = null;
+{ const d = new Date(); calY = d.getFullYear(); calM = d.getMonth(); }
+$('prevM').onclick = () => { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
+$('nextM').onclick = () => { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
+function renderCal() {
+  $('mTitle').textContent = MON[calM] + ' ' + calY;
+  const first = new Date(calY, calM, 1).getDay(), days = new Date(calY, calM + 1, 0).getDate(), today = todayStr();
+  const cnt = {}, gapD = new Set();
+  entries.forEach(e => { if (e.k === 'bm') cnt[e.d] = (cnt[e.d] || 0) + 1; else gapD.add(e.d); });
+  let h = WD.map(w => '<div class="wd">' + w[0] + '</div>').join('');
+  for (let i = 0; i < first; i++) h += '<button class="blank" tabindex="-1" aria-hidden="true"></button>';
+  for (let d = 1; d <= days; d++) {
+    const ds = calY + '-' + pad(calM + 1) + '-' + pad(d), c = cnt[ds] || 0;
+    const cls = [c ? 'on' : '', gapD.has(ds) ? 'gapday' : '', ds === today ? 'today' : '', ds === selDay ? 'sel' : ''].join(' ');
+    h += '<button class="' + cls + '" data-d="' + ds + '" aria-label="' + fmtY(ds) + (c ? ', ' + c + ' logged' : '') + '">' + d + (c > 1 ? '<small>×' + c + '</small>' : '') + '</button>';
+  }
+  $('cal').innerHTML = h;
+  renderDay();
+}
+$('cal').onclick = e => { const b = e.target.closest('button[data-d]'); if (!b) return; selDay = b.dataset.d; closeAdd(); renderCal(); };
+function renderDay() {
+  const ul = $('dayList'); ul.textContent = ''; renderAddBtn();
+  if (!selDay) { $('dayTitle').textContent = 'Tap a day to see or log it'; return; }
+  $('dayTitle').textContent = fmtY(selDay);
+  const list = entries.filter(e => e.d === selDay).sort(sortAsc);
+  if (!list.length) { const li = document.createElement('li'); li.className = 'soft'; li.textContent = 'Nothing logged'; ul.append(li); return; }
+  list.forEach(e => {
+    const li = document.createElement('li'), sp = document.createElement('span');
+    sp.textContent = e.k === 'gap' ? 'Missed logging before this day' : (e.t ? fmtT(e.t) : 'No time') + (e.n ? ' · ' + e.n : '');
+    if (e.k === 'gap') sp.className = 'gapmark';
+    const b = document.createElement('button'); b.textContent = 'Delete'; b.setAttribute('aria-label', 'Delete ' + sp.textContent);
+    b.onclick = () => { const keep = e; commit(() => { entries = entries.filter(x => x.id !== keep.id); }, 'Deleted', () => commit(() => entries.push(keep), 'Restored')); };
+    li.append(sp, b); ul.append(li);
+  });
+}
+const aPicked = new Set();
+function closeAdd() { $('addForm').classList.add('hide'); $('addBtn').classList.remove('hide'); $('aTime').value = ''; aPicked.clear(); }
+function renderAddBtn() {
+  const none = !selDay, fut = !none && selDay > todayStr();
+  $('addBtn').classList.toggle('hide', none || !$('addForm').classList.contains('hide')); $('addBtn').disabled = fut; $('gapBtn').classList.toggle('hide', none || fut);
+  if (none) return;
+  $('addBtn').textContent = fut ? 'Can’t log a future day' : '＋ Log ' + (selDay === todayStr() ? 'today' : fmt(selDay));
+}
+$('addBtn').onclick = () => {
+  $('addBtn').classList.add('hide'); $('addForm').classList.remove('hide');
+  const box = $('aTags'); box.textContent = '';
+  CATS.forEach(c => { const l = document.createElement('span'); l.textContent = c.name; box.append(l);
+    c.tags.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', aPicked.has(t)); b.onclick = () => { aPicked.has(t) ? aPicked.delete(t) : aPicked.add(t); b.setAttribute('aria-pressed', aPicked.has(t)); }; box.append(b); }); });
+};
+$('aCancel').onclick = closeAdd;
+$('addForm').onsubmit = ev => { ev.preventDefault();
+  const e = clean({ d: selDay, t: $('aTime').value, n: [...aPicked].join(', '), k: 'bm' });
+  if (!validEntry(e)) { toast('Pick a real day, not in the future'); return; }
+  if (commit(() => entries.push(e), 'Logged ' + fmt(e.d), () => commit(() => { entries = entries.filter(x => x.id !== e.id); }, 'Removed'))) closeAdd(); };
+$('gapBtn').onclick = () => { const e = clean({ d: selDay, t: '', n: '', k: 'gap' }); if (!validEntry(e)) return;
+  commit(() => entries.push(e), 'Marked missed logging', () => commit(() => { entries = entries.filter(x => x.id !== e.id); }, 'Removed')); };
+
+/* ---------- stats ---------- */
+function renderStats({ bm, pos, covered }) {
+  if (!bm.length) { $('stats').innerHTML = ''; $('tagStats').textContent = 'No entries yet.'; return; }
+  const t = dn(todayStr()), med = pos.length ? pos[Math.floor((pos.length - 1) / 2)] : 0;
+  const perWk = covered ? bm.length / (covered + 1) * 7 : 0, recent = bm.filter(e => t - dn(e.d) < 90).length / 90 * 7, longest = pos.length ? pos[pos.length - 1] : 0;
+  $('stats').innerHTML = '<div class="stat s1"><span>usual gap</span><div><b>' + (med || '—') + '</b><span>days between entries</span></div></div>'
+    + '<div class="stat s2"><b>' + longest + '</b><span>longest gap, days</span></div>'
+    + '<div class="stat s3"><b>' + perWk.toFixed(1) + '</b><span>per week, all time</span></div>'
+    + '<div class="stat s4"><span>Last 90 days</span><b>' + recent.toFixed(1) + '<span style="display:inline;font-size:15px;font-weight:600"> a week</span></b></div>';
+  const rec = bm.filter(e => t - dn(e.d) < 90), box = $('tagStats'); box.textContent = '';
+  const counts = TAGS.map(tag => [tag, rec.filter(e => e.n.toLowerCase().split(/\s*[,/]\s*/).includes(tag.toLowerCase())).length]).filter(x => x[1]);
+  if (!counts.length) { box.textContent = 'Tags you pick when logging show up here.'; box.className = 'tagc small soft'; return; }
+  box.className = 'tagc';
+  counts.sort((a, b) => b[1] - a[1]).forEach(([tag, c]) => { const sp = document.createElement('span'); sp.textContent = tag; const b = document.createElement('b'); b.textContent = c; sp.append(b); box.append(sp); });
+}
+
+function bars(el, rows, fmtv) {
+  const mx = Math.max(1, ...rows.map(r => r[1])); el.textContent = '';
+  rows.forEach(([lab, v]) => {
+    const d = document.createElement('div'); d.className = 'ibr';
+    const a = document.createElement('span'); a.textContent = lab;
+    const t = document.createElement('div'); t.className = 't'; const i = document.createElement('i'); t.append(i);
+    const b = document.createElement('b'); b.textContent = fmtv ? fmtv(v) : v;
+    d.append(a, t, b); el.append(d);
+    requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = (v / mx * 100) + '%'; }));
+  });
+}
+function renderInsights({ bm, pos }) {
+  if (!bm.length) { ['gapBars', 'months', 'dow'].forEach(id => $(id).textContent = ''); $('gapNote').textContent = 'No entries yet.'; $('dowNote').textContent = ''; $('todNote').textContent = ''; return; }
+  const cnt = {}; pos.forEach(g => { const k = Math.min(g, 8); cnt[k] = (cnt[k] || 0) + 1; });
+  bars($('gapBars'), Array.from({ length: 8 }, (_, i) => [(i + 1 === 8 ? '8+' : i + 1) + (i ? ' days' : ' day'), cnt[i + 1] || 0]));
+  const within = pos.filter(g => g <= 3).length / (pos.length || 1), wk = pos.filter(g => g >= 7).length / (pos.length || 1);
+  $('gapNote').textContent = Math.round(within * 100) + '% of the time it’s 3 days or less. A week or more happens ' + Math.round(wk * 100) + '% of the time.';
+  // months
+  const now = new Date(), box = $('months'); box.textContent = '';
+  for (let k = 5; k >= 0; k--) {
+    const d = new Date(now.getFullYear(), now.getMonth() - k, 1), key = d.getFullYear() + '-' + pad(d.getMonth() + 1);
+    const days = k === 0 ? now.getDate() : new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+    const n = bm.filter(e => e.d.slice(0, 7) === key).length, rate = n / days * 7;
+    const c = document.createElement('div'); const b = document.createElement('b'); b.textContent = rate.toFixed(1);
+    const i = document.createElement('i'); const l = document.createElement('span'); l.textContent = MON[d.getMonth()];
+    c.append(b, i, l); box.append(c); i.dataset.r = rate;
+  }
+  const mr = Math.max(.1, ...[...box.querySelectorAll('i')].map(i => +i.dataset.r));
+  requestAnimationFrame(() => requestAnimationFrame(() => box.querySelectorAll('i').forEach(i => { i.style.height = Math.max(6, i.dataset.r / mr * 96) + 'px'; })));
+  // day of week (distinct days)
+  const days = [...new Set(bm.map(e => e.d))], dw = [0, 0, 0, 0, 0, 0, 0];
+  days.forEach(s => dw[new Date(dn(s) * DAY).getUTCDay()]++);
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  bars($('dow'), order.map(i => [WD[i], dw[i]]));
+  const top = order.reduce((a, i) => dw[i] > dw[a] ? i : a, 1), low = order.reduce((a, i) => dw[i] < dw[a] ? i : a, 1);
+  const FULL = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+  $('dowNote').textContent = 'Most often on ' + FULL[top] + ', least on ' + FULL[low] + '. The difference is ' + (dw[top] - dw[low] <= days.length * .05 ? 'small, so the day of the week isn’t a strong pattern for you.' : 'noticeable.');
+  const timed = bm.filter(e => e.t).map(e => { const [h, m] = e.t.split(':').map(Number); return h * 60 + m; }).sort((a, b) => a - b);
+  const mm = x => fmtT(pad(Math.floor(x / 60)) + ':' + pad(x % 60));
+  $('todNote').textContent = timed.length >= 8 ? 'Usually between ' + mm(timed[Math.floor(.25 * (timed.length - 1))]) + ' and ' + mm(timed[Math.floor(.75 * (timed.length - 1))]) + ', based on ' + timed.length + ' timed entries.' : timed.length + ' of 8 timed entries so far. Every Log now saves the time, and your usual time shows here after 8.';
+}
+
+/* ---------- log now ---------- */
+let lastLog = 0;
+$('noteBtn').onclick = () => { $('noteBtn').classList.add('hide'); $('note').classList.remove('hide'); $('note').focus(); };
+
+$('log').onclick = () => {
+  if (Date.now() - lastLog < 4000) { toast('Already logged a moment ago'); return; }
+  const free = $('note').value.trim().replace(/,/g, ' ');
+  const n = [...picked, ...(free ? [free] : [])].join(', ').slice(0, 80);
+  const e = clean({ d: todayStr(), t: nowTime(), n, k: 'bm' });
+  if (commit(() => entries.push(e), 'Logged ' + fmtT(e.t), () => commit(() => { entries = entries.filter(x => x.id !== e.id); }, 'Removed'))) {
+    lastLog = Date.now(); const lb = $('log'); lb.classList.remove('done'); void lb.offsetWidth; lb.classList.add('done'); $('note').value = ''; $('note').classList.add('hide'); $('noteBtn').classList.remove('hide'); picked.clear(); renderSeg(); renderWheel();
+  }
+};
+
+/* ---------- settings ---------- */
+$('alertOn').onchange = () => { settings.alert = $('alertOn').checked; saveSettings(); render(); };
+$('ics').onclick = () => {
+  const A = analyse(); if (!A.bm.length || !A.p90) { toast('Needs at least 11 entries first'); return; }
+  const due = fromDn(dn(A.bm[A.bm.length - 1].d) + A.p90 + 1), d = due.replace(/-/g, ''), nx = fromDn(dn(due) + 1).replace(/-/g, '');
+  const now = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Ploggy//EN', 'BEGIN:VEVENT', 'UID:' + newId() + '@ploggy', 'DTSTAMP:' + now, 'DTSTART;VALUE=DATE:' + d, 'DTEND;VALUE=DATE:' + nx, 'SUMMARY:Ploggy check-in', 'DESCRIPTION:Longer than your usual gap. Open Ploggy to log or check.', 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:Ploggy check-in', 'TRIGGER:PT9H', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  saveFile('ploggy-reminder.ics', ics, 'text/calendar');
+};
+function saveFile(name, text, type) {
+  const file = new File([text], name, { type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { navigator.share({ files: [file], title: name }).catch(() => {}); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+function backupText() {
+  return 'Ploggy backup ' + todayStr() + '\n' + entries.slice().sort(sortAsc).map(e => { const [y, m, d] = e.d.split('-'); return e.k === 'gap' ? '(Forgot to write)' : m + '/' + d + '/' + y + (e.t ? ' ' + fmtT(e.t) : '') + (e.n ? ' (' + e.n + ')' : ''); }).join('\n') + '\n';
+}
+function markBackup() { settings.lastBackup = todayStr(); saveSettings(); render(); }
+$('share').onclick = () => { if (!entries.length) { toast('Nothing to back up yet'); return; } saveFile('ploggy-backup-' + todayStr() + '.txt', backupText(), 'text/plain'); markBackup(); };
+$('cp').onclick = async () => { try { await navigator.clipboard.writeText(backupText()); markBackup(); toast('Backup copied'); } catch (e) { toast('Copy was blocked. Use Save backup.'); } };
+let wipeArmed = 0;
+$('wipe').onclick = () => {
+  if (Date.now() - wipeArmed > 5000) { wipeArmed = Date.now(); $('wipe').textContent = 'Tap again to erase ' + entries.length + ' entries'; setTimeout(() => { $('wipe').textContent = 'Erase all entries on this phone'; }, 5000); return; }
+  const keep = entries.slice(); wipeArmed = 0; $('wipe').textContent = 'Erase all entries on this phone';
+  commit(() => { entries = []; }, 'All entries erased', () => commit(() => { entries = keep; }, 'Restored'));
+};
+
+/* ---------- import ---------- */
+let plan = null;
+function parse(text) {
+  const out = [], probs = []; let pendingGap = false;
+  text.trim().split(/\r?\n/).forEach((raw, i) => {
+    const line = raw.replace(/^\s*(?:[-*•]\s*)?(?:\[[ xX]?\]\s*)?/, '').trim();
+    if (!line || /^plog(gy)?( backup.*)?$/i.test(line)) return;
+    if (/forgot|missed|gap/i.test(line) && !/\d{1,2}\/\d{1,2}\/\d{2,4}/.test(line)) { pendingGap = true; return; }
+    const m = line.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2}|\d{4})\b\s*(.*)$/) || line.match(/^(\d{4})-(\d\d)-(\d\d)\b\s*(.*)$/);
+    if (!m) { probs.push('Line ' + (i + 1) + ': “' + line.slice(0, 30) + '” isn’t a date'); return; }
+    let y, mo, d, rest;
+    if (m[1].length === 4) { y = +m[1]; mo = +m[2]; d = +m[3]; } else { mo = +m[1]; d = +m[2]; y = +m[3]; if (y < 100) y += 2000; }
+    rest = m[4];
+    const ds = y + '-' + pad(mo) + '-' + pad(d);
+    let t = ''; const tm = rest.match(/\b(\d{1,2}):(\d\d)\s*([ap]\.?m\.?)?/i);
+    if (tm) { let h = +tm[1]; const ap = (tm[3] || '').toLowerCase(); if (ap.startsWith('p') && h < 12) h += 12; if (ap.startsWith('a') && h === 12) h = 0; if (h < 24 && +tm[2] < 60) t = pad(h) + ':' + tm[2]; rest = rest.replace(tm[0], ''); }
+    const n = rest.replace(/^[\s(]+|[\s)]+$/g, '').replace(/\s+/g, ' ').slice(0, 80);
+    if (!validDate(ds)) { probs.push('Line ' + (i + 1) + ': ' + line.slice(0, 20) + ' — ' + (ds > todayStr() ? 'date is in the future' : 'not a real date')); return; }
+    if (pendingGap) { const prev = out.filter(e => e.k === 'bm').pop(); if (prev) out.push(clean({ d: fromDn(dn(prev.d) + 1), t: '', n: '', k: 'gap' })); pendingGap = false; }
+    out.push(clean({ d: ds, t, n, k: 'bm' }));
+  });
+  return { out, probs };
+}
+$('check').onclick = () => {
+  const { out, probs } = parse($('paste').value);
+  const have = {}; entries.forEach(e => { const k = e.k + '|' + e.d; have[k] = (have[k] || 0) + 1; });
+  const seen = {}; plan = out.filter(e => { const k = e.k + '|' + e.d; seen[k] = (seen[k] || 0) + 1; return seen[k] > (have[k] || 0); });
+  const nb = plan.filter(e => e.k === 'bm').length, ng = plan.length - nb, skip = out.length - plan.length;
+  const pv = $('preview'); pv.textContent = '';
+  const p = document.createElement('p'); p.textContent = 'Found ' + out.filter(e => e.k === 'bm').length + ' entries. Will add ' + nb + (ng ? ' and ' + ng + ' missed-logging gap' + (ng > 1 ? 's' : '') : '') + (skip ? '; ' + skip + ' already here will be skipped' : '') + '.'; pv.append(p);
+  if (probs.length) { const q = document.createElement('p'); q.id = 'prob'; q.textContent = probs.length + ' line' + (probs.length > 1 ? 's' : '') + ' skipped: ' + probs.slice(0, 6).join(' · ') + (probs.length > 6 ? ' …' : ''); pv.append(q); }
+  $('doImp').classList.toggle('hide', !plan.length);
+};
+$('doImp').onclick = () => {
+  if (!plan || !plan.length) return; const add = plan; plan = null;
+  const ids = new Set(add.map(e => e.id));
+  if (commit(() => { entries = entries.concat(add); }, 'Imported ' + add.filter(e => e.k === 'bm').length + ' entries', () => commit(() => { entries = entries.filter(e => !ids.has(e.id)); }, 'Import undone'))) {
+    $('paste').value = ''; $('preview').textContent = 'Saved ' + add.filter(e => e.k === 'bm').length + ' entries.'; $('doImp').classList.add('hide');
+  }
+};
+
+/* ---------- start ---------- */
+setTimeout(() => { const sp = $('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); } }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1400);
+load(); render();
+try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+window.addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });
+})();

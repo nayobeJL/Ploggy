@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<title>Ploggy</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ploggy">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#fff6f4" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a110f" media="(prefers-color-scheme: dark)">
+<style>
+@font-face{font-family:"Inter";src:url(inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@property --p{syntax:"<number>";inherits:false;initial-value:0}
+:root{
+ --blush:#f6d3d6;--rose:#e7a3ae;--mocha:#7a4e3f;--cocoa:#3b2420;
+ --bg:#fff6f4;--ink:#000;--soft:#6b5550;--hero:linear-gradient(160deg,#f9dfe1 0%,#f3c9ce 100%);--glass:rgba(255,255,255,.62);
+ --btn:linear-gradient(150deg,#5a3830,#3b2420);--btnInk:#fff;--dark:linear-gradient(150deg,#4a2e28,#3b2420);--darkInk:#fff;
+ --track:rgba(122,78,63,.16);--card:#fff;--line:rgba(122,78,63,.14);--warn:#fde6cf;--shadow:0 10px 30px rgba(122,78,63,.12);
+ --spring:cubic-bezier(.34,1.56,.64,1);--ease:cubic-bezier(.22,1,.36,1)
+}
+@media(prefers-color-scheme:dark){:root{
+ --bg:#1a110f;--ink:#fff;--soft:#d6bfba;--hero:linear-gradient(160deg,#3a2420 0%,#2a1916 100%);--glass:rgba(58,36,32,.6);
+ --btn:linear-gradient(150deg,#f0b6c0,#e19aa6);--btnInk:#000;--dark:linear-gradient(150deg,#4a2e28,#33201c);--darkInk:#fff;
+ --track:rgba(231,163,174,.16);--card:#271815;--line:rgba(231,163,174,.14);--warn:#4a2f1c;--shadow:0 10px 30px rgba(0,0,0,.35)
+}}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 -apple-system,BlinkMacSystemFont,"Inter",system-ui,sans-serif;overflow-x:clip;padding-bottom:calc(110px + env(safe-area-inset-bottom));-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:-20% -30% auto auto;width:90vw;height:90vw;max-width:520px;max-height:520px;border-radius:50%;background:radial-gradient(circle,rgba(231,163,174,.35),transparent 65%);pointer-events:none;z-index:-1}
+body::after{content:"";position:fixed;inset:auto auto -25% -35%;width:100vw;height:100vw;max-width:560px;max-height:560px;border-radius:50%;background:radial-gradient(circle,rgba(122,78,63,.14),transparent 65%);pointer-events:none;z-index:-1}
+h1,h2{margin:0;letter-spacing:-.025em}
+h2{font-size:20px;font-weight:700;margin-bottom:14px}
+button,input,textarea,select{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;border-radius:999px;border:0;background:var(--glass);padding:0 18px;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .35s var(--spring),background .3s}
+button:active{transform:scale(.94)}
+button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
+input,textarea,select{border:0;border-radius:16px;background:var(--glass);padding:12px 14px;min-height:46px;width:100%;box-shadow:inset 0 0 0 1px var(--line)}
+.wrap{max-width:520px;margin:0 auto;padding:0 18px}
+.soft{color:var(--soft)}.small{font-size:14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.card{background:var(--card);border-radius:32px;padding:22px;box-shadow:var(--shadow)}
+.hide{display:none!important}
+.dk{background:var(--btn);color:var(--btnInk);font-weight:650}
+.top{display:flex;justify-content:space-between;align-items:center;padding:calc(16px + env(safe-area-inset-top)) 2px 16px}
+.top h1{font-size:30px;font-weight:800}
+.tl{display:flex;align-items:center;gap:10px}
+.brand{width:32px;height:auto;display:block;filter:drop-shadow(0 2px 4px rgba(59,36,32,.15))}
+#v-home .brand{width:36px}
+.pill{background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-radius:999px;padding:7px 14px;font-size:14px;font-weight:650;box-shadow:inset 0 0 0 1px var(--line)}
+.view{animation:viewIn .45s var(--ease) both}
+@keyframes viewIn{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#splash{position:fixed;inset:0;z-index:50;display:grid;place-items:center;background:#f8dde1 url(cowprint.svg) center/cover no-repeat;transition:opacity .6s var(--ease),transform .6s var(--ease)}
+#splash .sc{display:flex;flex-direction:column;align-items:center;text-align:center}
+#splash img{width:190px;height:auto;animation:pop .9s var(--spring) both,wob 1.2s .7s ease-in-out}
+#splash h1{font-size:52px;font-weight:800;letter-spacing:-.045em;color:#3b2420;margin-top:10px;text-shadow:0 2px 0 #fff6f4,0 0 24px #fff3f4;animation:rise .7s .25s var(--ease) both}
+#splash p{margin:2px 0 0;font-size:18px;font-weight:650;color:#7a4e3f;text-shadow:0 0 16px #fff3f4;animation:rise .7s .4s var(--ease) both}
+#splash.out{opacity:0;transform:scale(1.06);pointer-events:none}
+@keyframes pop{0%{opacity:0;transform:translateY(30px) scale(.5)}60%{transform:translateY(-6px) scale(1.05)}100%{opacity:1;transform:none}}
+@keyframes rise{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@keyframes wob{0%,100%{transform:rotate(0)}30%{transform:rotate(-6deg)}60%{transform:rotate(5deg)}}
+</style>
+<div id="splash" aria-hidden="true"><div class="sc"><img src="mascot.svg" alt=""><h1>Ploggy</h1><p>Plop it. Log it.</p></div></div>
+
+<style>
+#hero{position:relative;background:var(--hero);border-radius:40px 40px 40px 40px/36px 36px 44px 44px;padding:22px 18px 22px;text-align:center;overflow:hidden;box-shadow:var(--shadow)}
+#hero::after{content:"";position:absolute;right:-40px;top:-50px;width:170px;height:170px;border-radius:46% 54% 60% 40%/50% 42% 58% 50%;background:rgba(255,255,255,.22);animation:blob 14s ease-in-out infinite alternate}
+@media(prefers-color-scheme:dark){#hero::after{background:rgba(231,163,174,.08)}}
+#hero::before{content:"";position:absolute;inset:0;background:url(print-cocoa.svg) center/100% 100% no-repeat;opacity:.13;pointer-events:none}
+@media(prefers-color-scheme:dark){#hero::before{background-image:url(print-pink.svg);opacity:.1}}
+.s1{position:relative;overflow:hidden}.s1::before{content:"";position:absolute;inset:0;background:url(print-pink.svg) center/100% 100% no-repeat;opacity:.16;pointer-events:none}
+.s1>*{position:relative}
+@keyframes blob{to{border-radius:58% 42% 40% 60%/42% 58% 42% 58%;transform:translate(-14px,10px) rotate(20deg)}}
+.gauge{position:relative;max-width:320px;margin:0 auto;z-index:1}
+.gauge svg{display:block;width:100%;height:auto;overflow:visible}
+#arc{transition:stroke-dasharray 1.1s var(--ease)}
+#dot{transition:cx 1.1s var(--ease),cy 1.1s var(--ease);filter:drop-shadow(0 3px 6px rgba(59,36,32,.35))}
+.gauge .mid{position:absolute;left:0;right:0;bottom:2px}
+.lab{margin:0;font-size:15px}
+.big{font-size:clamp(38px,11vw,50px);line-height:1;font-weight:800;letter-spacing:-.04em;margin:4px 0 0}
+.ends{position:relative;z-index:1;display:flex;justify-content:space-between;max-width:330px;margin:8px auto 0;font-size:13px;color:var(--soft)}
+#sub{position:relative;z-index:1;margin:12px 0 0;font-size:15px}
+#alert{position:relative;z-index:1;background:var(--warn);border-radius:20px;padding:10px 14px;margin:14px 0 0;font-size:15px;text-align:start}
+</style>
+<main>
+<div id="v-home" class="view">
+ <div class="wrap">
+  <div class="top"><div class="tl"><img class="brand" src="mascot.svg" alt="Ploggy" width="46" height="47"></div><div class="tr"><span class="count" id="saved"></span><button class="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.12 10.41 L21.22 10.79 L21.22 13.21 L19.12 13.59 L18.16 15.91 L19.37 17.67 L17.67 19.37 L15.91 18.16 L13.59 19.12 L13.21 21.22 L10.79 21.22 L10.41 19.12 L8.09 18.16 L6.33 19.37 L4.63 17.67 L5.84 15.91 L4.88 13.59 L2.78 13.21 L2.78 10.79 L4.88 10.41 L5.84 8.09 L4.63 6.33 L6.33 4.63 L8.09 5.84 L10.41 4.88 L10.79 2.78 L13.21 2.78 L13.59 4.88 L15.91 5.84 L17.67 4.63 L19.37 6.33 L18.16 8.09 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+  <section id="hero">
+   <div class="gauge">
+    <svg viewBox="0 0 220 120" aria-hidden="true">
+     <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#e7a3ae"/><stop offset="1" stop-color="#7a4e3f"/></linearGradient></defs>
+     <path d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="var(--track)" stroke-width="14" stroke-linecap="round" pathLength="100"/>
+     <path id="arc" d="M20 110 A90 90 0 0 1 200 110" fill="none" stroke="url(#g)" stroke-width="14" stroke-linecap="round" pathLength="100" stroke-dasharray="0 300"/>
+     <circle id="usual" r="4.5" fill="var(--bg)" stroke="var(--mocha)" stroke-width="2.5" cx="110" cy="20"/>
+     <circle id="dot" r="11" fill="#fff" stroke="#e7a3ae" stroke-width="5" cx="20" cy="110"/>
+    </svg>
+    <div class="mid"><p class="lab" id="lead">No entries yet</p><div class="big" id="pred">—</div></div>
+   </div>
+   <div class="ends"><span>Last entry</span><span>◦ usual gap</span><span id="endR">Overdue</span></div>
+   <p id="sub">Import your history in Settings, or tap Log.</p>
+   <p id="alert" class="hide" role="status"></p>
+  </section>
+ </div>
+
+<style>
+.seg{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));background:var(--glass);border-radius:999px;padding:4px;margin:22px auto 0;max-width:360px;box-shadow:inset 0 0 0 1px var(--line)}
+.seg button{position:relative;z-index:1;min-height:36px;padding:0 4px;background:transparent;font-size:14px;font-weight:600;color:var(--soft)}
+.seg button[aria-selected=true]{color:var(--ink)}
+.seg button b{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:9px;background:var(--rose);color:#000;font-size:11px;margin-left:4px;vertical-align:1px}
+.seg i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/4);border-radius:999px;background:var(--card);box-shadow:0 2px 8px rgba(59,36,32,.12);transition:transform .45s var(--spring)}
+.wheel{position:relative;width:min(100%,340px);aspect-ratio:1;margin:6px auto 0}
+.wheel::before{content:"";position:absolute;inset:11%;border-radius:50%;background:radial-gradient(circle,transparent 52%,var(--track) 53%,transparent 72%);opacity:.7}
+.tag{position:absolute;left:50%;top:50%;width:var(--sz,26%);aspect-ratio:1;min-height:0;padding:6px;border-radius:50%;background:var(--card);box-shadow:var(--shadow),inset 0 0 0 1.5px var(--line);font-size:13px;font-weight:650;line-height:1.15;display:flex;align-items:center;justify-content:center;text-align:center;transform:translate(-50%,-50%) rotate(var(--a)) translateY(calc(-1*var(--r,128%))) rotate(calc(-1*var(--a)));animation:tagIn .55s var(--spring) both;animation-delay:var(--d)}
+.tag:active{transform:translate(-50%,-50%) rotate(var(--a)) translateY(calc(-1*var(--r,128%))) rotate(calc(-1*var(--a))) scale(.9)}
+.wheel.many .tag{font-size:12px;padding:4px}
+.wheel.many #log{width:34%;font-size:20px}
+@keyframes tagIn{from{opacity:0;transform:translate(-50%,-50%) rotate(calc(var(--a) - 40deg)) translateY(-40%) rotate(calc(-1*var(--a) + 40deg)) scale(.4)}}
+.tag[aria-pressed=true]{background:linear-gradient(150deg,#f2bcc5,#e7a3ae);color:#000;box-shadow:0 8px 20px rgba(231,163,174,.45)}
+#log{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40%;aspect-ratio:1;border-radius:50%;background:var(--btn);color:var(--btnInk);font-size:23px;font-weight:800;letter-spacing:-.02em;box-shadow:0 14px 34px rgba(59,36,32,.35);z-index:2}
+#log:active{transform:translate(-50%,-50%) scale(.92)}
+#log span{display:block;font-size:12px;font-weight:500;opacity:.8;letter-spacing:0}
+#log::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 0 rgba(231,163,174,.7);pointer-events:none}
+#log.done::after{animation:ripple .9s var(--ease)}
+@keyframes ripple{to{box-shadow:0 0 0 46px rgba(231,163,174,0)}}
+.notes{text-align:center}
+#noteBtn{background:transparent;font-size:15px;color:var(--soft)}
+#note{margin-top:4px}
+.days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;text-align:center}
+.ring{--p:0;width:100%;max-width:60px;aspect-ratio:1;margin:0 auto 8px;border-radius:50%;background:conic-gradient(from -90deg,var(--rose),var(--mocha) calc(var(--p)*1%),var(--track) 0);display:grid;place-items:center;position:relative;transition:--p 1.2s var(--ease)}
+.ring::after{content:"";position:absolute;inset:6px;border-radius:50%;background:var(--card)}
+.ring b{position:relative;z-index:1;font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.ring.top1::after{background:var(--btn)}.ring.top1 b{color:var(--btnInk)}
+.days strong{display:block;font-size:15px}
+.days span{font-size:12px;color:var(--soft);display:block}
+.qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.qs div{text-align:center}
+.qs b{display:block;font-size:20px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
+.qs span{font-size:12px;color:var(--soft)}
+.seeall{display:flex;align-items:center;justify-content:center;gap:4px;width:100%;margin-top:12px;min-height:38px;background:transparent;font-size:14px;font-weight:600;color:var(--mocha)}
+.seeall svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
+@media(prefers-color-scheme:dark){.seeall{color:var(--rose)}}
+</style>
+ <div class="wrap">
+  <div class="seg" id="seg" role="tablist" aria-label="Tag groups"><i id="segI"></i></div>
+  <div class="wheel" id="wheel" role="group" aria-label="Tags and log button">
+   <button id="log">Log<span>now</span></button>
+  </div>
+  <div class="notes"><button id="noteBtn" type="button">＋ Add a note</button><input id="note" class="hide" maxlength="60" placeholder="Note" aria-label="Note"></div>
+  <div class="card" style="margin-top:18px">
+   <h2>Next few days</h2>
+   <div class="days" id="week"></div>
+   <div class="qs" id="qs"></div>
+   <button id="seeIns" type="button" class="seeall">See all insights<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+   <p class="hide" id="timeHint"></p>
+  </div>
+ </div>
+</div>
+
+<style>
+.bento{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-rows:auto auto;gap:12px;margin-bottom:14px}
+.stat{border-radius:30px;padding:18px;box-shadow:var(--shadow)}
+.stat b{display:block;font-size:30px;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.stat span{font-size:14px;opacity:.85;display:block;margin-top:2px}
+.s1{grid-row:span 2;background:var(--dark);color:var(--darkInk);display:flex;flex-direction:column;justify-content:space-between;border-radius:34px 30px 30px 44px}
+.s1 b{font-size:48px}
+.s2{background:var(--hero)}.s3{background:var(--card)}
+.s4{grid-column:span 2;background:var(--card);display:flex;justify-content:space-between;align-items:center;gap:12px}
+.calhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.calhead button{width:40px;min-height:40px;padding:0;display:grid;place-items:center}
+.calhead svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+.cal .wd{font-size:12px;font-weight:600;color:var(--soft);padding:2px 0 6px}
+.cal button{min-height:0;aspect-ratio:1;max-width:42px;width:100%;margin:0 auto;padding:0;border-radius:50%;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:15px;line-height:1}
+.cal button.on{background:linear-gradient(150deg,#f2bcc5,#e7a3ae);color:#000;font-weight:700}
+.cal button.today{box-shadow:inset 0 0 0 2px var(--ink)}
+.cal button.sel{box-shadow:inset 0 0 0 3px var(--mocha)}
+.cal button.gapday{background:var(--track);color:var(--soft)}
+.cal button.blank{visibility:hidden}
+.cal small{font-size:9px}
+.tagc{display:flex;flex-wrap:wrap;gap:8px}
+.tagc span{background:var(--track);border-radius:999px;padding:6px 12px;font-size:14px}
+.tagc b{margin-left:6px}
+.atags{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.atags button{min-height:36px;padding:0 14px;font-size:14px;font-weight:600;background:var(--glass);box-shadow:inset 0 0 0 1.5px var(--line)}
+.atags button[aria-pressed=true]{background:linear-gradient(150deg,#f2bcc5,#e7a3ae);color:#000;box-shadow:none}
+.atags span{width:100%;font-size:12px;font-weight:600;color:var(--soft);margin-top:4px}
+ul.list{list-style:none;margin:0;padding:0}
+ul.list li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
+ul.list li:last-child{border:0}
+ul.list button{min-height:36px;font-size:14px;color:#b3261e}
+.add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
+</style>
+<div id="v-cal" class="hide view"><div class="wrap">
+ <div class="top"><div class="tl"><img class="brand" src="mascot.svg" alt="Ploggy" width="46" height="47"><h1>History</h1></div><div class="tr"><span class="count" id="saved2"></span><button class="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.12 10.41 L21.22 10.79 L21.22 13.21 L19.12 13.59 L18.16 15.91 L19.37 17.67 L17.67 19.37 L15.91 18.16 L13.59 19.12 L13.21 21.22 L10.79 21.22 L10.41 19.12 L8.09 18.16 L6.33 19.37 L4.63 17.67 L5.84 15.91 L4.88 13.59 L2.78 13.21 L2.78 10.79 L4.88 10.41 L5.84 8.09 L4.63 6.33 L6.33 4.63 L8.09 5.84 L10.41 4.88 L10.79 2.78 L13.21 2.78 L13.59 4.88 L15.91 5.84 L17.67 4.63 L19.37 6.33 L18.16 8.09 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <div class="card">
+  <div class="calhead"><button id="prevM" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button><h2 id="mTitle" style="margin:0"></h2><button id="nextM" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button></div>
+  <div class="cal" id="cal"></div>
+ </div>
+ <div class="card" style="margin-top:14px">
+  <h2 id="dayTitle">Tap a day to see or log it</h2>
+  <ul class="list" id="dayList"></ul>
+  <button id="addBtn" class="dk" style="margin-top:14px;width:100%;min-height:50px">＋ Log this day</button>
+  <form class="hide" id="addForm">
+   <label class="small soft" for="aTime" style="display:block;margin:14px 0 6px">Time (optional)</label>
+   <input type="time" id="aTime">
+   <div class="atags" id="aTags" role="group" aria-label="Tags"></div>
+   <div class="row" style="margin-top:12px"><button type="submit" class="dk" id="aSave">Save</button><button type="button" id="aCancel">Cancel</button></div>
+  </form>
+  <button id="gapBtn" type="button" class="small" style="background:transparent;color:var(--soft);margin-top:6px;padding:0 4px">Mark missed logging from this day</button>
+ </div>
+</div></div>
+
+<style>
+.top .tr{display:flex;align-items:center;gap:12px}
+.count{font-size:15px;font-weight:600;color:var(--soft)}
+.gear{width:40px;min-height:40px;padding:0;display:grid;place-items:center;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:inset 0 0 0 1px var(--line)}
+.gear svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round}
+.done{background:transparent;color:var(--mocha);font-weight:650;font-size:17px;padding:0 4px}
+@media(prefers-color-scheme:dark){.done{color:var(--rose)}}
+.ib{display:grid;gap:8px}
+.ibr{display:grid;grid-template-columns:4.6em minmax(0,1fr) 2.6em;gap:10px;align-items:center;font-size:15px}
+.ibr .t{height:12px;border-radius:6px;background:var(--track);overflow:hidden}
+.ibr .t i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--rose),var(--mocha));width:0;transition:width 1s var(--ease)}
+.ibr b{text-align:end;font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px;align-items:end;height:150px}
+.cols div{display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;gap:6px;font-size:12px;color:var(--soft)}
+.cols i{display:block;width:100%;max-width:34px;border-radius:12px 12px 6px 6px;background:linear-gradient(180deg,var(--rose),var(--mocha));height:0;transition:height 1s var(--ease)}
+.cols b{font-size:13px;color:var(--ink)}
+.insight{font-size:15px;margin:12px 0 0}
+#v-ins .card{margin-top:14px}
+</style>
+<div id="v-ins" class="hide view"><div class="wrap">
+ <div class="top"><div class="tl"><img class="brand" src="mascot.svg" alt="Ploggy" width="46" height="47"><h1>Insights</h1></div><div class="tr"><span class="count" id="saved3"></span><button class="gear" type="button" aria-label="Settings"><svg viewBox="0 0 24 24"><path d="M19.12 10.41 L21.22 10.79 L21.22 13.21 L19.12 13.59 L18.16 15.91 L19.37 17.67 L17.67 19.37 L15.91 18.16 L13.59 19.12 L13.21 21.22 L10.79 21.22 L10.41 19.12 L8.09 18.16 L6.33 19.37 L4.63 17.67 L5.84 15.91 L4.88 13.59 L2.78 13.21 L2.78 10.79 L4.88 10.41 L5.84 8.09 L4.63 6.33 L6.33 4.63 L8.09 5.84 L10.41 4.88 L10.79 2.78 L13.21 2.78 L13.59 4.88 L15.91 5.84 L17.67 4.63 L19.37 6.33 L18.16 8.09 Z"/><circle cx="12" cy="12" r="3"/></svg></button></div></div>
+ <div class="bento" id="stats"></div>
+ <div class="card"><h2>Days between entries</h2><div class="ib" id="gapBars"></div><p class="insight soft" id="gapNote"></p></div>
+ <div class="card"><h2>Last 6 months</h2><div class="cols" id="months"></div><p class="insight soft">Entries per week, by month.</p></div>
+ <div class="card"><h2>By day of the week</h2><div class="ib" id="dow"></div><p class="insight soft" id="dowNote"></p></div>
+ <div class="card"><h2>Tags, last 90 days</h2><div class="tagc" id="tagStats"></div></div>
+ <div class="card"><h2>Time of day</h2><p class="soft" id="todNote" style="margin:0"></p></div>
+</div></div>
+<style>
+.group{background:var(--card);border-radius:26px;padding:4px 18px;box-shadow:var(--shadow);margin-bottom:12px}
+.group > *{padding:14px 0;border-bottom:1px solid var(--line)}
+.group > *:last-child{border:0}
+.gh{font-size:13px;font-weight:600;color:var(--soft);margin:18px 6px 8px;text-transform:none}
+.switch{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.switch input{appearance:none;-webkit-appearance:none;width:51px;min-width:51px;height:31px;min-height:31px;padding:0;border-radius:999px;background:var(--track);box-shadow:none;position:relative;transition:background .3s;cursor:pointer}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.2);transition:transform .4s var(--spring)}
+.switch input:checked{background:var(--mocha)}
+.switch input:checked::after{transform:translateX(20px)}
+.linkbtn{display:flex;justify-content:space-between;align-items:center;width:100%;background:transparent;padding-left:0;padding-right:0;border-radius:0;font-size:17px;text-align:start}
+.linkbtn:active{transform:none;opacity:.6}
+.linkbtn svg{width:14px;height:14px;fill:none;stroke:var(--soft);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;flex:none}
+textarea{min-height:120px;resize:vertical}
+#prob{color:#b3261e}
+.note{font-size:13px;color:var(--soft);margin:0 6px 4px}
+</style>
+<div id="v-set" class="hide view"><div class="wrap">
+ <div class="top"><div class="tl"><img class="brand" src="mascot.svg" alt="Ploggy" width="46" height="47"><h1>Settings</h1></div><button class="done" id="setDone" type="button">Done</button></div>
+ <p class="gh">ALERTS</p>
+ <div class="group">
+  <label class="switch"><span>Warn me when it’s longer than usual</span><input type="checkbox" id="alertOn"></label>
+  <button class="linkbtn" id="ics">Add reminder to calendar<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+ </div>
+ <p class="note" id="alertInfo"></p>
+ <p class="gh">IMPORT OR RESTORE</p>
+ <div class="group">
+  <div><textarea id="paste" aria-label="Paste log text" placeholder="Paste your Notes list or a backup"></textarea>
+  <div class="row" style="margin-top:10px"><button id="check">Check</button><button id="doImp" class="hide dk">Save to my log</button></div>
+  <div id="preview" class="small" style="margin-top:8px"></div></div>
+ </div>
+ <p class="gh">BACKUP</p>
+ <div class="group">
+  <button class="linkbtn" id="share">Save backup<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="linkbtn" id="cp">Copy backup<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+ </div>
+ <p class="note" id="bkMsg"></p>
+ <p class="gh">PRIVACY</p>
+ <div class="group small soft">
+  <p style="margin:0">Your log stays on this phone and is never sent anywhere. Each save is checked, and the last good copy is kept so damaged data can be recovered.</p>
+  <p style="margin:0">Removing the app or clearing browser data erases the log, so save a backup now and then. Each phone keeps its own log.</p>
+ </div>
+ <div class="group"><button class="linkbtn" id="wipe" style="color:#b3261e;justify-content:center">Erase all entries</button></div>
+</div></div>
+</main>
+
+<style>
+nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom));background:var(--glass);-webkit-backdrop-filter:blur(22px) saturate(1.6);backdrop-filter:blur(22px) saturate(1.6);border-radius:999px;display:flex;gap:2px;padding:6px;z-index:5;box-shadow:0 10px 30px rgba(59,36,32,.18),inset 0 0 0 1px rgba(255,255,255,.35)}
+nav button{background:transparent;min-height:54px;min-width:72px;padding:4px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:600;color:var(--soft)}
+nav svg{width:25px;height:25px}
+nav svg .o{fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+nav svg .f{fill:currentColor;opacity:0;transition:opacity .25s}
+nav button[aria-current=page]{background:rgba(231,163,174,.35);color:var(--ink)}
+nav button[aria-current=page] .f{opacity:1}
+#toast #tMsg{white-space:nowrap}
+#toast{justify-content:center;text-align:center;position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--cocoa);color:#fff;padding:8px 8px 8px 18px;border-radius:999px;display:flex;gap:12px;align-items:center;max-width:calc(100% - 32px);z-index:9;font-size:15px;box-shadow:var(--shadow);animation:viewIn .4s var(--spring)}
+#toast button{background:var(--rose);color:#000;min-height:36px;min-width:76px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;line-height:1;font-weight:650}
+</style>
+<nav aria-label="Sections">
+ <button data-v="home" aria-current="page"><svg viewBox="0 0 24 24"><path class="f" d="M4 10.6 12 4.2l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H15v-5.2a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.2H5.6A1.6 1.6 0 0 1 4 19z"/><path class="o" d="M4 10.6 12 4.2l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H15v-5.2a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.2H5.6A1.6 1.6 0 0 1 4 19z"/></svg>Home</button>
+ <button data-v="cal"><svg viewBox="0 0 24 24"><path class="f" d="M3.6 9.2h16.8V18a2.6 2.6 0 0 1-2.6 2.6H6.2A2.6 2.6 0 0 1 3.6 18z"/><rect class="o" x="3.6" y="5" width="16.8" height="15.6" rx="3.4"/><path class="o" d="M3.6 9.4h16.8M8 3.2v3.4M16 3.2v3.4"/></svg>History</button>
+ <button data-v="ins"><svg viewBox="0 0 24 24"><path class="f" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/><path class="o" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/></svg>Insights</button>
+</nav>
+<div id="toast" class="hide" role="status"><span id="tMsg"></span><button id="tUndo">Undo</button></div>
+<script src="app.js"></script>
+</body>
+</html>
