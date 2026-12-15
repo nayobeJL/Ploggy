@@ -116,6 +116,24 @@ function renderWheel() {
 }
 $('wheel').onclick = e => { const b = e.target.closest('.tag'); if (!b) return; const t = b.dataset.t; picked.has(t) ? picked.delete(t) : picked.add(t); b.setAttribute('aria-pressed', picked.has(t)); renderSeg(); };
 renderSeg(); renderWheel();
+/* ---------- fidget spin ---------- */
+{
+  const wh = $('wheel'); let rot = 0, vel = 0, last = null, lastT = 0, moved = 0, raf = 0, down = false, tick = 0, suppress = false;
+  const setRot = r => { rot = r; wh.style.setProperty('--rot', rot.toFixed(2) + 'deg');
+    const step = Math.floor(rot / 30); if (step !== tick) { tick = step; try { navigator.vibrate && navigator.vibrate(4); } catch (e) {} } };
+  const ang = e => { const b = wh.getBoundingClientRect(); return Math.atan2(e.clientY - (b.top + b.height / 2), e.clientX - (b.left + b.width / 2)) * 180 / Math.PI; };
+  const coast = () => { vel *= 0.965; setRot(rot + vel); if (Math.abs(vel) > 0.05) raf = requestAnimationFrame(coast); else wh.classList.remove('spinning'); };
+  wh.addEventListener('pointerdown', e => { if (e.target.closest('#log')) return; cancelAnimationFrame(raf); down = true; moved = 0; vel = 0; last = ang(e); lastT = performance.now(); });
+  wh.addEventListener('pointermove', e => { if (!down) return; const a = ang(e); let d = a - last; if (d > 180) d -= 360; if (d < -180) d += 360;
+    moved += Math.abs(d); if (moved > 8 && !wh.classList.contains('spinning')) { wh.classList.add('spinning'); try { wh.setPointerCapture(e.pointerId); } catch (x) {} }
+    if (moved > 8) { const now = performance.now(), dt = Math.max(1, now - lastT); vel = vel * 0.5 + (d / dt * 16) * 0.5; setRot(rot + d); lastT = now; }
+    last = a; });
+  const end = e => { if (!down) return; down = false; if (moved > 8) { suppress = true; setTimeout(() => suppress = false, 50);
+      if (performance.now() - lastT > 80) vel = 0; vel = Math.max(-40, Math.min(40, vel));
+      if (!matchMedia('(prefers-reduced-motion: reduce)').matches && Math.abs(vel) > 0.3) raf = requestAnimationFrame(coast); else wh.classList.remove('spinning'); } };
+  wh.addEventListener('pointerup', end); wh.addEventListener('pointercancel', end);
+  wh.addEventListener('click', e => { if (suppress) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+}
 
 function render() {
   const A = analyse(), { bm, pos, covered, p90 } = A, t = dn(todayStr());

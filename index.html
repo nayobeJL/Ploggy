@@ -121,13 +121,16 @@ input,textarea,select{border:0;border-radius:16px;background:var(--glass);paddin
 .seg button[aria-selected=true]{color:var(--ink)}
 .seg button b{display:inline-grid;place-items:center;min-width:17px;height:17px;border-radius:9px;background:var(--rose);color:#000;font-size:11px;margin-left:4px;vertical-align:1px}
 .seg i{position:absolute;top:4px;bottom:4px;left:4px;width:calc((100% - 8px)/4);border-radius:999px;background:var(--card);box-shadow:0 2px 8px rgba(59,36,32,.12);transition:transform .45s var(--spring)}
-.wheel{position:relative;width:min(100%,340px);aspect-ratio:1;margin:6px auto 0}
+.wheel{position:relative;width:min(100%,340px);aspect-ratio:1;margin:6px auto 0;touch-action:none;-webkit-user-select:none;user-select:none;cursor:grab}
+.wheel.spinning{cursor:grabbing}
+.wheel.spinning .tag{transition:none}
+.spinhint{text-align:center;font-size:13px;color:var(--soft);margin:-4px 0 2px}
 .wheel::before{content:"";position:absolute;inset:11%;border-radius:50%;background:radial-gradient(circle,transparent 52%,var(--track) 53%,transparent 72%);opacity:.7}
-.tag{position:absolute;left:50%;top:50%;width:var(--sz,26%);aspect-ratio:1;min-height:0;padding:6px;border-radius:50%;background:var(--card);box-shadow:var(--shadow),inset 0 0 0 1.5px var(--line);font-size:13px;font-weight:650;line-height:1.15;display:flex;align-items:center;justify-content:center;text-align:center;transform:translate(-50%,-50%) rotate(var(--a)) translateY(calc(-1*var(--r,128%))) rotate(calc(-1*var(--a)));animation:tagIn .55s var(--spring) both;animation-delay:var(--d)}
-.tag:active{transform:translate(-50%,-50%) rotate(var(--a)) translateY(calc(-1*var(--r,128%))) rotate(calc(-1*var(--a))) scale(.9)}
+.tag{position:absolute;left:50%;top:50%;width:var(--sz,26%);aspect-ratio:1;min-height:0;padding:6px;border-radius:50%;background:var(--card);box-shadow:var(--shadow),inset 0 0 0 1.5px var(--line);font-size:13px;font-weight:650;line-height:1.15;display:flex;align-items:center;justify-content:center;text-align:center;transform:translate(-50%,-50%) rotate(calc(var(--a) + var(--rot,0deg))) translateY(calc(-1*var(--r,128%))) rotate(calc(-1*var(--a) - var(--rot,0deg)));animation:tagIn .55s var(--spring) both;animation-delay:var(--d)}
+.tag:active{transform:translate(-50%,-50%) rotate(calc(var(--a) + var(--rot,0deg))) translateY(calc(-1*var(--r,128%))) rotate(calc(-1*var(--a) - var(--rot,0deg))) scale(.9)}
 .wheel.many .tag{font-size:12px;padding:4px}
 .wheel.many #log{width:34%;font-size:20px}
-@keyframes tagIn{from{opacity:0;transform:translate(-50%,-50%) rotate(calc(var(--a) - 40deg)) translateY(-40%) rotate(calc(-1*var(--a) + 40deg)) scale(.4)}}
+@keyframes tagIn{from{opacity:0;transform:translate(-50%,-50%) rotate(calc(var(--a) + var(--rot,0deg) - 40deg)) translateY(-40%) rotate(calc(-1*var(--a) - var(--rot,0deg) + 40deg)) scale(.4)}}
 .tag[aria-pressed=true]{background:linear-gradient(150deg,#f2bcc5,#e7a3ae);color:#000;box-shadow:0 8px 20px rgba(231,163,174,.45)}
 #log{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:40%;aspect-ratio:1;border-radius:50%;background:var(--btn);color:var(--btnInk);font-size:23px;font-weight:800;letter-spacing:-.02em;box-shadow:0 14px 34px rgba(59,36,32,.35);z-index:2}
 #log:active{transform:translate(-50%,-50%) scale(.92)}
@@ -146,6 +149,7 @@ input,textarea,select{border:0;border-radius:16px;background:var(--glass);paddin
 .days strong{display:block;font-size:15px}
 .days span{font-size:12px;color:var(--soft);display:block}
 .qs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--line)}
+.qs:empty{display:none}
 .qs div{text-align:center}
 .qs b{display:block;font-size:20px;font-weight:800;letter-spacing:-.03em;line-height:1.1}
 .qs span{font-size:12px;color:var(--soft)}
@@ -158,6 +162,7 @@ input,textarea,select{border:0;border-radius:16px;background:var(--glass);paddin
   <div class="wheel" id="wheel" role="group" aria-label="Tags and log button">
    <button id="log">Log<span>now</span></button>
   </div>
+  <p class="spinhint">Spin the ring, tap to pick</p>
   <div class="notes"><button id="noteBtn" type="button">＋ Add a note</button><input id="note" class="hide" maxlength="60" placeholder="Note" aria-label="Note"></div>
   <div class="card" style="margin-top:18px">
    <h2>Next few days</h2>
