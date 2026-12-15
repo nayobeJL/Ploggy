@@ -193,9 +193,33 @@ function setGauge(s, A) {
 /* ---------- calendar ---------- */
 let calY, calM, selDay = null;
 { const d = new Date(); calY = d.getFullYear(); calM = d.getMonth(); }
+let calMode = 'month';
+document.querySelectorAll('#calMode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+function setMode(m) { calMode = m; document.querySelectorAll('#calMode button').forEach(x => x.setAttribute('aria-selected', x.dataset.m === m));
+  $('yearCard').classList.toggle('hide', m !== 'year'); $('monthCard').classList.toggle('hide', m !== 'month'); $('dayCard').classList.toggle('hide', m !== 'month'); renderCal(); }
+$('prevY').onclick = () => { calY--; renderCal(); };
+$('nextY').onclick = () => { calY++; renderCal(); };
+function renderYear() {
+  $('yTitle').textContent = calY;
+  const cnt = {}; entries.forEach(e => { if (e.k === 'bm') cnt[e.d] = (cnt[e.d] || 0) + 1; });
+  const today = todayStr(), box = $('ygrid'); box.textContent = ''; let total = 0;
+  for (let m = 0; m < 12; m++) {
+    const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'ym';
+    const t = document.createElement('b'); t.textContent = MON[m]; const g = document.createElement('div'); g.className = 'g';
+    const first = new Date(calY, m, 1).getDay(), days = new Date(calY, m + 1, 0).getDate(); let n = 0;
+    for (let i = 0; i < first; i++) { const x = document.createElement('i'); x.className = 'e'; g.append(x); }
+    for (let d = 1; d <= days; d++) { const ds = calY + '-' + pad(m + 1) + '-' + pad(d), x = document.createElement('i');
+      if (cnt[ds]) { x.classList.add('on'); n += cnt[ds]; } if (ds > today) x.classList.add('f'); if (ds === today) x.classList.add('t'); g.append(x); }
+    total += n; btn.setAttribute('aria-label', MON[m] + ' ' + calY + ', ' + n + ' entries');
+    btn.onclick = () => { calM = m; setMode('month'); };
+    btn.append(t, g); box.append(btn);
+  }
+  $('yNote').textContent = total + (total === 1 ? ' entry' : ' entries') + ' in ' + calY + '. Tap a month to open it.';
+}
 $('prevM').onclick = () => { calM--; if (calM < 0) { calM = 11; calY--; } renderCal(); };
 $('nextM').onclick = () => { calM++; if (calM > 11) { calM = 0; calY++; } renderCal(); };
 function renderCal() {
+  if (calMode === 'year') { renderYear(); return; }
   $('mTitle').textContent = MON[calM] + ' ' + calY;
   const first = new Date(calY, calM, 1).getDay(), days = new Date(calY, calM + 1, 0).getDate(), today = todayStr();
   const cnt = {}, gapD = new Set();
@@ -275,7 +299,44 @@ function bars(el, rows, fmtv) {
     requestAnimationFrame(() => requestAnimationFrame(() => { i.style.width = (v / mx * 100) + '%'; }));
   });
 }
+let insYear = new Date().getFullYear();
+$('insPrevY').onclick = () => { insYear--; render(); };
+$('insNextY').onclick = () => { if (insYear < new Date().getFullYear()) { insYear++; render(); } };
+function yearStats(bm, y) {
+  const marks = entries.filter(e => e.k === 'gap').map(e => dn(e.d));
+  const list = bm.filter(e => e.d.slice(0, 4) === String(y));
+  const t = dn(todayStr()), start = Math.max(dn(y + '-01-01'), bm.length ? dn(bm[0].d) : 0), end = Math.min(dn(y + '-12-31'), t);
+  const span = Math.max(0, end - start + 1);
+  const gaps = []; let cov = 0; for (let i = 1; i < list.length; i++) { const a = dn(list[i - 1].d), b = dn(list[i].d); if (marks.some(g => g > a && g <= b)) continue; cov += b - a; if (b > a) gaps.push(b - a); }
+  gaps.sort((a, b) => a - b);
+  const months = Array.from({ length: 12 }, (_, m) => list.filter(e => +e.d.slice(5, 7) === m + 1).length);
+  return { list, span, perWk: cov ? list.length / (cov + 1) * 7 : 0, med: gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : 0, longest: gaps.length ? gaps[gaps.length - 1] : 0, months };
+}
+function renderYearOverview(bm) {
+  const y = insYear, S = yearStats(bm, y), P = yearStats(bm, y - 1);
+  $('insY').textContent = y + ' overview';
+  $('insNextY').disabled = y >= new Date().getFullYear(); $('insPrevY').disabled = !bm.length || y <= +bm[0].d.slice(0, 4);
+  const yo = $('yo'); yo.textContent = '';
+  [[String(S.list.length), 'entries'], [S.perWk.toFixed(1), 'per week'], [S.med ? S.med + ' days' : '—', 'usual gap'], [S.longest ? S.longest + ' days' : '—', 'longest gap']].forEach(([v, l]) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = v; s.textContent = l; d.append(b, s); yo.append(d); });
+  const box = $('yMonths'); box.textContent = ''; const mx = Math.max(1, ...S.months), hi = S.months.indexOf(Math.max(...S.months));
+  S.months.forEach((n, m) => { const c = document.createElement('div'), b = document.createElement('b'), i = document.createElement('i'), l = document.createElement('span');
+    b.textContent = n || ''; l.textContent = MON[m][0]; if (m === hi && n) i.className = 'hi'; i.dataset.h = n / mx * 80; c.append(b, i, l); box.append(c); });
+  requestAnimationFrame(() => requestAnimationFrame(() => box.querySelectorAll('i').forEach(i => { i.style.height = Math.max(3, +i.dataset.h) + 'px'; })));
+  const now = new Date(), lastM = y === now.getFullYear() ? now.getMonth() : 11;
+  const firstM = bm.length && +bm[0].d.slice(0, 4) === y ? +bm[0].d.slice(5, 7) - 1 : 0;
+  let note = '';
+  if (S.list.length) {
+    const missing = entries.some(e => e.k === 'gap' && e.d.slice(0, 4) === String(y));
+    const act = S.months.map((n, m) => [n, m]).filter(([n, m]) => m >= firstM && m <= lastM && (n > 0 || !missing));
+    const best = act.reduce((a, b) => b[0] > a[0] ? b : a), low = act.reduce((a, b) => b[0] < a[0] ? b : a);
+    note = 'Busiest month: ' + MON[best[1]] + ' (' + best[0] + '). Quietest: ' + MON[low[1]] + ' (' + low[0] + ').';
+    if (P.list.length && P.perWk) { const ch = (S.perWk - P.perWk) / P.perWk * 100; note += ' Your pace is ' + (Math.abs(ch) < 5 ? 'about the same as' : Math.round(Math.abs(ch)) + '% ' + (ch > 0 ? 'higher than' : 'lower than')) + ' ' + (y - 1) + '.'; }
+    if (missing) note += ' Some stretches weren’t logged, so a few months may look low.';
+  } else note = 'No entries in ' + y + '.';
+  $('yoNote').textContent = note;
+}
 function renderInsights({ bm, pos }) {
+  renderYearOverview(bm);
   if (!bm.length) { ['gapBars', 'months', 'dow'].forEach(id => $(id).textContent = ''); $('gapNote').textContent = 'No entries yet.'; $('dowNote').textContent = ''; $('todNote').textContent = ''; return; }
   const cnt = {}; pos.forEach(g => { const k = Math.min(g, 8); cnt[k] = (cnt[k] || 0) + 1; });
   bars($('gapBars'), Array.from({ length: 8 }, (_, i) => [(i + 1 === 8 ? '8+' : i + 1) + (i ? ' days' : ' day'), cnt[i + 1] || 0]));
