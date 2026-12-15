@@ -453,7 +453,11 @@ $('doImp').onclick = () => {
 setTimeout(() => { const sp = $('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); } }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1400);
 load(); render();
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator) {
+  const had = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => { try { r.update(); } catch (e) {} }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+}
 document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
 window.addEventListener('storage', e => { if (e.key === KEY) { load(); render(); } });
 })();
