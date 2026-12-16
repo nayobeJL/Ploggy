@@ -213,6 +213,10 @@ input,textarea,select{border:0;border-radius:16px;background:var(--glass);paddin
 .ym .g i.on{background:#e7a3ae}
 .ym .g i.f{opacity:.35}
 .ym .g i.t{box-shadow:0 0 0 1.5px var(--ink)}
+.ftitle{margin:14px 0 0;font-weight:700}
+ul.list .acts{display:flex;gap:6px;flex:none}
+ul.list .ed{color:var(--ink)}
+ul.list li.editing{background:var(--track);border-radius:14px;padding-left:10px;padding-right:6px}
 ul.list{list-style:none;margin:0;padding:0}
 ul.list li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 ul.list li:last-child{border:0}
@@ -236,9 +240,13 @@ ul.list button{min-height:36px;font-size:14px;color:#b3261e}
   <ul class="list" id="dayList"></ul>
   <button id="addBtn" class="dk" style="margin-top:14px;width:100%;min-height:50px">＋ Log this day</button>
   <form class="hide" id="addForm">
+   <p class="ftitle" id="aTitle"></p>
+   <div id="aDateWrap" class="hide"><label class="small soft" for="aDate" style="display:block;margin:12px 0 6px">Date</label><input type="date" id="aDate"></div>
    <label class="small soft" for="aTime" style="display:block;margin:14px 0 6px">Time (optional)</label>
    <input type="time" id="aTime">
    <div class="atags" id="aTags" role="group" aria-label="Tags"></div>
+   <label class="small soft" for="aNote" style="display:block;margin:14px 0 6px">Note (optional)</label>
+   <input id="aNote" maxlength="60" placeholder="Anything else">
    <div class="row" style="margin-top:12px"><button type="submit" class="dk" id="aSave">Save</button><button type="button" id="aCancel">Cancel</button></div>
   </form>
   <button id="gapBtn" type="button" class="small" style="background:transparent;color:var(--soft);margin-top:6px;padding:0 4px">Mark missed logging from this day</button>
@@ -350,6 +358,6 @@ nav button[aria-current=page] .f{opacity:1}
  <button data-v="ins"><svg viewBox="0 0 24 24"><path class="f" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/><path class="o" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/></svg>Insights</button>
 </nav>
 <div id="toast" class="hide" role="status"><span id="tMsg"></span><button id="tUndo">Undo</button></div>
-<script src="app.js?v=22"></script>
+<script src="app.js?v=23"></script>
 </body>
 </html>

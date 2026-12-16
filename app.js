@@ -245,28 +245,54 @@ function renderDay() {
     const li = document.createElement('li'), sp = document.createElement('span');
     sp.textContent = e.k === 'gap' ? 'Missed logging before this day' : (e.t ? fmtT(e.t) : 'No time') + (e.n ? ' · ' + e.n : '');
     if (e.k === 'gap') sp.className = 'gapmark';
+    const acts = document.createElement('div'); acts.className = 'acts';
+    if (e.k === 'bm') { const ed = document.createElement('button'); ed.className = 'ed'; ed.textContent = 'Edit'; ed.setAttribute('aria-label', 'Edit ' + sp.textContent); ed.onclick = () => openForm(e); acts.append(ed); }
     const b = document.createElement('button'); b.textContent = 'Delete'; b.setAttribute('aria-label', 'Delete ' + sp.textContent);
-    b.onclick = () => { const keep = e; commit(() => { entries = entries.filter(x => x.id !== keep.id); }, 'Deleted', () => commit(() => entries.push(keep), 'Restored')); };
-    li.append(sp, b); ul.append(li);
+    b.onclick = () => { const keep = e; if (editing === keep.id) closeAdd(); commit(() => { entries = entries.filter(x => x.id !== keep.id); }, 'Deleted', () => commit(() => entries.push(keep), 'Restored')); };
+    acts.append(b); if (editing === e.id) li.className = 'editing'; li.append(sp, acts); ul.append(li);
   });
 }
 const aPicked = new Set();
-function closeAdd() { $('addForm').classList.add('hide'); $('addBtn').classList.remove('hide'); $('aTime').value = ''; aPicked.clear(); }
+let editing = null;
+function closeAdd() { const was = editing; editing = null; $('addForm').classList.add('hide'); $('addBtn').classList.remove('hide'); $('aTime').value = ''; $('aNote').value = ''; aPicked.clear(); if (was) renderDay(); }
 function renderAddBtn() {
   const none = !selDay, fut = !none && selDay > todayStr();
   $('addBtn').classList.toggle('hide', none || !$('addForm').classList.contains('hide')); $('addBtn').disabled = fut; $('gapBtn').classList.toggle('hide', none || fut);
   if (none) return;
   $('addBtn').textContent = fut ? 'Can’t log a future day' : '＋ Log ' + (selDay === todayStr() ? 'today' : fmt(selDay));
 }
-$('addBtn').onclick = () => {
+$('addBtn').onclick = () => openForm(null);
+function openForm(entry) {
+  editing = entry ? entry.id : null; aPicked.clear(); $('aNote').value = ''; $('aTime').value = '';
+  if (entry) {
+    const parts = entry.n ? entry.n.split(/\s*,\s*/) : [], other = [];
+    parts.forEach(p => { const m = TAGS.find(t => t.toLowerCase() === p.toLowerCase()); m ? aPicked.add(m) : p && other.push(p); });
+    $('aNote').value = other.join(', '); $('aTime').value = entry.t; $('aDate').value = entry.d; $('aDate').max = todayStr();
+  }
+  $('aDateWrap').classList.toggle('hide', !entry);
+  $('aTitle').textContent = entry ? 'Edit entry' : 'New entry for ' + (selDay === todayStr() ? 'today' : fmt(selDay));
+  $('aSave').textContent = entry ? 'Save changes' : 'Save';
   $('addBtn').classList.add('hide'); $('addForm').classList.remove('hide');
   const box = $('aTags'); box.textContent = '';
   CATS.forEach(c => { const l = document.createElement('span'); l.textContent = c.name; box.append(l);
     c.tags.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', aPicked.has(t)); b.onclick = () => { aPicked.has(t) ? aPicked.delete(t) : aPicked.add(t); b.setAttribute('aria-pressed', aPicked.has(t)); }; box.append(b); }); });
-};
+  renderDay(); $('addForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
 $('aCancel').onclick = closeAdd;
 $('addForm').onsubmit = ev => { ev.preventDefault();
-  const e = clean({ d: selDay, t: $('aTime').value, n: [...aPicked].join(', '), k: 'bm' });
+  const note = $('aNote').value.trim().replace(/,/g, ' ').replace(/\s+/g, ' ');
+  const n = [...aPicked, ...(note ? [note] : [])].join(', ').slice(0, 80);
+  if (editing) {
+    const old = entries.find(x => x.id === editing); if (!old) { closeAdd(); return; }
+    const e = clean({ id: old.id, d: $('aDate').value, t: $('aTime').value, n, k: 'bm' });
+    if (!validEntry(e)) { toast('Pick a real date, not in the future'); return; }
+    const keep = { ...old };
+    if (commit(() => { entries = entries.map(x => x.id === keep.id ? e : x); }, 'Saved changes', () => commit(() => { entries = entries.map(x => x.id === keep.id ? keep : x); }, 'Change undone'))) {
+      editing = null; if (e.d !== selDay) { selDay = e.d; const d = new Date(dn(e.d) * DAY); calY = d.getUTCFullYear(); calM = d.getUTCMonth(); }
+      closeAdd(); renderCal(); }
+    return;
+  }
+  const e = clean({ d: selDay, t: $('aTime').value, n, k: 'bm' });
   if (!validEntry(e)) { toast('Pick a real day, not in the future'); return; }
   if (commit(() => entries.push(e), 'Logged ' + fmt(e.d), () => commit(() => { entries = entries.filter(x => x.id !== e.id); }, 'Removed'))) closeAdd(); };
 $('gapBtn').onclick = () => { const e = clean({ d: selDay, t: '', n: '', k: 'gap' }); if (!validEntry(e)) return;
