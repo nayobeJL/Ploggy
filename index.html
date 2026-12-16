@@ -215,12 +215,13 @@ input,textarea,select{border:0;border-radius:16px;background:var(--glass);paddin
 .ym .g i.t{box-shadow:0 0 0 1.5px var(--ink)}
 .ftitle{margin:14px 0 0;font-weight:700}
 ul.list .acts{display:flex;gap:6px;flex:none}
-ul.list .ed{color:var(--ink)}
 ul.list li.editing{background:var(--track);border-radius:14px;padding-left:10px;padding-right:6px}
 ul.list{list-style:none;margin:0;padding:0}
 ul.list li{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 ul.list li:last-child{border:0}
-ul.list button{min-height:36px;font-size:14px;color:#b3261e}
+ul.list button{min-height:36px;min-width:72px;padding:0 14px;font-size:14px;font-weight:600;line-height:1;display:inline-flex;align-items:center;justify-content:center;text-align:center;color:#b3261e;background:rgba(179,38,30,.08)}
+ul.list button.ed{color:var(--ink);background:var(--track)}
+@media(prefers-color-scheme:dark){ul.list button:not(.ed){color:#ff9a90;background:rgba(255,138,128,.12)}}
 .add{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px}
 </style>
 <div id="v-cal" class="hide view"><div class="wrap">
@@ -350,7 +351,7 @@ nav button[aria-current=page]{background:rgba(231,163,174,.35);color:var(--ink)}
 nav button[aria-current=page] .f{opacity:1}
 #toast #tMsg{white-space:nowrap}
 #toast{justify-content:center;text-align:center;position:fixed;left:50%;bottom:calc(92px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--cocoa);color:#fff;padding:8px 8px 8px 18px;border-radius:999px;display:flex;gap:12px;align-items:center;max-width:calc(100% - 32px);z-index:9;font-size:15px;box-shadow:var(--shadow);animation:viewIn .4s var(--spring)}
-#toast button{background:var(--rose);color:#000;min-height:36px;min-width:76px;padding:0 16px;display:inline-flex;align-items:center;justify-content:center;line-height:1;font-weight:650}
+#toast button{background:var(--rose);color:#000;min-height:36px;min-width:76px;padding:0 16px;margin:0;display:inline-flex;align-items:center;justify-content:center;text-align:center;line-height:1;font-weight:650;-webkit-appearance:none;appearance:none}
 </style>
 <nav aria-label="Sections">
  <button data-v="home" aria-current="page"><svg viewBox="0 0 24 24"><path class="f" d="M4 10.6 12 4.2l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H15v-5.2a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.2H5.6A1.6 1.6 0 0 1 4 19z"/><path class="o" d="M4 10.6 12 4.2l8 6.4V19a1.6 1.6 0 0 1-1.6 1.6H15v-5.2a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5.2H5.6A1.6 1.6 0 0 1 4 19z"/></svg>Home</button>
@@ -358,6 +359,6 @@ nav button[aria-current=page] .f{opacity:1}
  <button data-v="ins"><svg viewBox="0 0 24 24"><path class="f" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/><path class="o" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/></svg>Insights</button>
 </nav>
 <div id="toast" class="hide" role="status"><span id="tMsg"></span><button id="tUndo">Undo</button></div>
-<script src="app.js?v=23"></script>
+<script src="app.js?v=24"></script>
 </body>
 </html>
