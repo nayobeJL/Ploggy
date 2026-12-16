@@ -320,6 +320,15 @@ textarea{min-height:120px;resize:vertical}
   <button class="linkbtn" id="ics">Add reminder to calendar<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
  </div>
  <p class="note" id="alertInfo"></p>
+ <p class="gh">SYNC DEVICES</p>
+ <div class="group">
+  <button class="linkbtn" id="syncSend">Send to my devices<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button class="linkbtn" id="syncRecv">Receive from another device<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <div id="syncBox" class="hide"><textarea id="syncPaste" aria-label="Sync code" placeholder="Paste the sync code here" style="min-height:90px"></textarea>
+   <div class="row" style="margin-top:10px"><button id="syncCheck">Check</button><button id="syncDo" class="hide dk">Merge</button></div>
+   <div id="syncPrev" class="small" style="margin-top:8px"></div></div>
+ </div>
+ <p class="note" id="syncNote"></p>
  <p class="gh">IMPORT OR RESTORE</p>
  <div class="group">
   <div><textarea id="paste" aria-label="Paste log text" placeholder="Paste your Notes list or a backup"></textarea>
@@ -359,6 +368,6 @@ nav button[aria-current=page] .f{opacity:1}
  <button data-v="ins"><svg viewBox="0 0 24 24"><path class="f" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/><path class="o" d="M4.5 13.5h3v6.5h-3zM10.5 8.5h3V20h-3zM16.5 4h3v16h-3z"/></svg>Insights</button>
 </nav>
 <div id="toast" class="hide" role="status"><span id="tMsg"></span><button id="tUndo">Undo</button></div>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=26"></script>
 </body>
 </html>

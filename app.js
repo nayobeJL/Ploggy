@@ -21,25 +21,29 @@ const fmtT = t => { if (!t) return ''; let [h, m] = t.split(':').map(Number); co
 const validDate = s => { if (!/^\d{4}-\d\d-\d\d$/.test(s)) return false; const [y, m, d] = s.split('-').map(Number); const x = new Date(Date.UTC(y, m - 1, d)); return x.getUTCMonth() === m - 1 && x.getUTCDate() === d && y >= 2000 && s <= todayStr(); };
 const validEntry = e => e && validDate(e.d) && (e.t === '' || /^([01]\d|2[0-3]):[0-5]\d$/.test(e.t)) && typeof e.n === 'string' && e.n.length <= 80 && (e.k === 'bm' || e.k === 'gap') && typeof e.id === 'string' && /^[a-z0-9]{6,30}$/.test(e.id);
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
-const clean = e => ({ id: typeof e.id === 'string' && /^[a-z0-9]{6,30}$/.test(e.id) ? e.id : newId(), d: String(e.d || ''), t: String(e.t || ''), n: String(e.n || '').slice(0, 80), k: e.k === 'gap' ? 'gap' : 'bm' });
+const clean = e => { const c = { id: typeof e.id === 'string' && /^[a-z0-9]{6,30}$/.test(e.id) ? e.id : newId(), d: String(e.d || ''), t: String(e.t || ''), n: String(e.n || '').slice(0, 80), k: e.k === 'gap' ? 'gap' : 'bm', u: Math.max(0, Number(e.u) || 0) };
+  c.f = typeof e.f === 'string' && e.f.length <= 120 ? e.f : c.d + '|' + c.t + '|' + c.n + '|' + c.k; return c; };
 const sortAsc = (a, b) => a.d !== b.d ? (a.d < b.d ? -1 : 1) : ((a.t || '') < (b.t || '') ? -1 : (a.t || '') > (b.t || '') ? 1 : 0);
 
 /* ---------- storage: validated, verified, with last-good copy ---------- */
-let entries = [], settings = { alert: true, lastBackup: '' }, recovered = '';
-function readKey(k) {
-  try { const raw = localStorage.getItem(k); if (!raw) return null; const j = JSON.parse(raw); if (!j || j.v !== 1 || !Array.isArray(j.entries)) return null; return j.entries; } catch (e) { return null; }
+let entries = [], dels = [], settings = { alert: true, lastBackup: '', lastSync: '' }, recovered = '';
+function readKey(k, full) {
+  try { const raw = localStorage.getItem(k); if (!raw) return null; const j = JSON.parse(raw); if (!j || j.v !== 1 || !Array.isArray(j.entries)) return null; return full ? j : j.entries; } catch (e) { return null; }
 }
+const validDel = x => x && typeof x.id === 'string' && /^[a-z0-9]{6,30}$/.test(x.id) && Number(x.u) > 0 && (x.f === undefined || typeof x.f === 'string' && x.f.length <= 120);
 function load() {
-  let list = readKey(KEY);
-  if (list === null && localStorage.getItem(KEY)) { list = readKey(PREV); recovered = list ? 'Your saved log was damaged, so the last good copy was restored.' : 'Your saved log was damaged and couldn’t be recovered. Restore from a backup in Settings.'; }
+  let full = readKey(KEY, true), list = full && full.entries;
+  dels = full && Array.isArray(full.del) ? full.del.filter(validDel).map(x => ({ id: x.id, u: +x.u, f: x.f || '' })) : [];
+  if (!full && localStorage.getItem(KEY)) { list = readKey(PREV); recovered = list ? 'Your saved log was damaged, so the last good copy was restored.' : 'Your saved log was damaged and couldn’t be recovered. Restore from a backup in Settings.'; }
   list = list || [];
   let bad = 0; entries = [];
   for (const e of list) { const c = clean(e); if (validEntry(c)) entries.push(c); else bad++; }
   if (bad) recovered += (recovered ? ' ' : '') + bad + ' invalid entr' + (bad > 1 ? 'ies were' : 'y was') + ' skipped.';
-  try { const s = JSON.parse(localStorage.getItem(SET) || '{}'); settings = { alert: s.alert !== false, lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '' }; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(SET) || '{}'); settings = { alert: s.alert !== false, lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '', lastSync: typeof s.lastSync === 'string' ? s.lastSync : '' }; } catch (e) {}
 }
 function persist() {
-  const data = JSON.stringify({ v: 1, saved: Date.now(), entries });
+  if (dels.length > 1000) dels = dels.sort((a, b) => b.u - a.u).slice(0, 1000);
+  const data = JSON.stringify({ v: 1, saved: Date.now(), entries, del: dels });
   try {
     localStorage.setItem(TMP, data);
     if (localStorage.getItem(TMP) !== data) throw new Error('verify');
@@ -51,10 +55,16 @@ function persist() {
   } catch (e) { toast('Couldn’t save — your phone’s storage may be full'); return false; }
 }
 function saveSettings() { try { localStorage.setItem(SET, JSON.stringify(settings)); } catch (e) {} }
+const sig = e => e.d + '|' + e.t + '|' + e.n + '|' + e.k;
 function commit(mutator, msg, undoFn) {
-  const before = entries.slice();
+  const before = entries.slice(), beforeDels = dels.slice(), prev = new Map(before.map(e => [e.id, e]));
   mutator();
-  if (!persist()) { entries = before; render(); return false; }
+  // stamp changes for syncing: new or edited entries get a fresh time, removed ones leave a marker
+  const now = Date.now(), ids = new Set();
+  entries = entries.map(e => { ids.add(e.id); const p = prev.get(e.id); return !p || sig(p) !== sig(e) ? { ...e, f: p ? p.f : e.f, u: now } : e; });
+  before.forEach(e => { if (!ids.has(e.id)) dels.push({ id: e.id, u: now, f: e.f }); });
+  dels = dels.filter(x => !ids.has(x.id));
+  if (!persist()) { entries = before; dels = beforeDels; render(); return false; }
   render(); if (msg) toast(msg, undoFn); return true;
 }
 
@@ -170,6 +180,7 @@ function render() {
     $('seeIns').classList.toggle('hide', !bm.length); }
   $('timeHint').textContent = timed.length >= 8 ? 'Usual time: ' + mm(timed[Math.floor(.25 * (timed.length - 1))]) + ' to ' + mm(timed[Math.floor(.75 * (timed.length - 1))]) + ' (middle half of ' + timed.length + ' timed entries).' : 'Time of day: ' + timed.length + ' of 8 timed entries. Log now saves the time, and after 8 you’ll see your usual time.';
   $('alertOn').checked = settings.alert;
+  $('syncNote').textContent = (settings.lastSync ? 'Last synced ' + (settings.lastSync === todayStr() ? 'today' : fmtY(settings.lastSync)) + '. ' : '') + 'Send from the device you log on, then receive on the others. Entries, edits and deletes merge without duplicates.';
   $('alertInfo').textContent = p90 ? 'You’ll see a warning on the Home screen and a badge on the app icon (where your phone supports it) after ' + p90 + ' days.' : 'Needs at least 11 entries to set your usual limit.';
   if (settings.lastBackup === '' && entries.length >= 20 || settings.lastBackup && t - dn(settings.lastBackup) > 30 && entries.length) $('bkMsg').textContent = settings.lastBackup ? 'Last backup: ' + fmtY(settings.lastBackup) + '. Time for a new one.' : 'You haven’t saved a backup yet.';
   else if (settings.lastBackup) $('bkMsg').textContent = 'Last backup: ' + fmtY(settings.lastBackup) + '.';
@@ -431,7 +442,7 @@ let wipeArmed = 0;
 $('wipe').onclick = () => {
   if (Date.now() - wipeArmed > 5000) { wipeArmed = Date.now(); $('wipe').textContent = 'Tap again to erase ' + entries.length + ' entries'; setTimeout(() => { $('wipe').textContent = 'Erase all entries on this phone'; }, 5000); return; }
   const keep = entries.slice(); wipeArmed = 0; $('wipe').textContent = 'Erase all entries on this phone';
-  commit(() => { entries = []; }, 'All entries erased', () => commit(() => { entries = keep; }, 'Restored'));
+  commit(() => { entries = []; }, 'All entries erased', () => commit(() => { entries = keep; }, 'Restored')); dels = []; persist();
 };
 
 /* ---------- import ---------- */
@@ -458,6 +469,7 @@ function parse(text) {
   return { out, probs };
 }
 $('check').onclick = () => {
+  if (/PLOGGY1\./.test($('paste').value)) { $('syncBox').classList.remove('hide'); $('syncPaste').value = $('paste').value; $('paste').value = ''; checkSync($('syncPaste').value); $('syncBox').scrollIntoView({ block: 'center' }); return; }
   const { out, probs } = parse($('paste').value);
   const have = {}; entries.forEach(e => { const k = e.k + '|' + e.d; have[k] = (have[k] || 0) + 1; });
   const seen = {}; plan = out.filter(e => { const k = e.k + '|' + e.d; seen[k] = (seen[k] || 0) + 1; return seen[k] > (have[k] || 0); });
@@ -473,6 +485,84 @@ $('doImp').onclick = () => {
   if (commit(() => { entries = entries.concat(add); }, 'Imported ' + add.filter(e => e.k === 'bm').length + ' entries', () => commit(() => { entries = entries.filter(e => !ids.has(e.id)); }, 'Import undone'))) {
     $('paste').value = ''; $('preview').textContent = 'Saved ' + add.filter(e => e.k === 'bm').length + ' entries.'; $('doImp').classList.add('hide');
   }
+};
+
+/* ---------- sync between devices ---------- */
+const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+const unb64u = s => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; const b = atob(s), a = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) a[i] = b.charCodeAt(i); return a; };
+async function pipe(bytes, stream) { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(stream)).arrayBuffer()); }
+async function makeCode() {
+  const json = JSON.stringify({ v: 1, e: entries.map(e => [e.id, e.d, e.t, e.n, e.k, e.u, e.f === sig(e) ? 0 : e.f]), x: dels.map(x => [x.id, x.u, x.f]) });
+  const raw = new TextEncoder().encode(json);
+  if ('CompressionStream' in window) { try { return 'PLOGGY1.z.' + b64u(await pipe(raw, new CompressionStream('deflate-raw'))); } catch (e) {} }
+  return 'PLOGGY1.j.' + b64u(raw);
+}
+async function readCode(text) {
+  const m = String(text || '').match(/PLOGGY1\.([zj])\.([A-Za-z0-9_-]+)/); if (!m) return null;
+  let bytes = unb64u(m[2]);
+  if (m[1] === 'z') { if (!('DecompressionStream' in window)) throw new Error('old'); bytes = await pipe(bytes, new DecompressionStream('deflate-raw')); }
+  const j = JSON.parse(new TextDecoder().decode(bytes)); if (!j || j.v !== 1 || !Array.isArray(j.e)) throw new Error('bad');
+  const e = j.e.map(a => clean({ id: a[0], d: a[1], t: a[2], n: a[3], k: a[4], u: a[5], f: a[6] || undefined })).filter(validEntry);
+  const x = (Array.isArray(j.x) ? j.x : []).map(a => ({ id: a[0], u: +a[1], f: typeof a[2] === 'string' ? a[2] : '' })).filter(validDel);
+  return { e, x };
+}
+function planMerge(inc) {
+  const list = entries.map(e => ({ ...e })), dm = new Map(dels.map(x => [x.id, x]));
+  let added = 0, updated = 0, removed = 0;
+  const incIds = new Set(inc.e.map(e => e.id)), linked = new Set(), usedDel = new Set();
+  // 1) entries: match by id, else pair with the same original entry from the other device
+  inc.e.forEach(e => {
+    let i = list.findIndex(x => x.id === e.id);
+    if (i < 0) { const d = dm.get(e.id); if (d && d.u >= e.u) return;
+      i = list.findIndex(x => !incIds.has(x.id) && !linked.has(x.id) && x.f === e.f);
+      if (i >= 0) { const id = e.id < list[i].id ? e.id : list[i].id; if (e.u > list[i].u && sig(list[i]) !== sig(e)) { updated++; list[i] = { ...e, id }; } else list[i] = { ...list[i], id }; linked.add(id); return; }
+      const ld = [...dm.values()].find(x => x.f && x.f === e.f && !usedDel.has(x) && x.u >= e.u); if (ld) { usedDel.add(ld); return; }
+      list.push({ ...e }); linked.add(e.id); added++; return; }
+    linked.add(list[i].id); if (e.u > list[i].u) { if (sig(list[i]) !== sig(e)) updated++; list[i] = { ...e }; }
+  });
+  // 2) deletes: by id, else an unpaired copy of the same original entry
+  inc.x.forEach(x => {
+    let i = list.findIndex(e => e.id === x.id);
+    if (i < 0 && x.f) i = list.findIndex(e => !incIds.has(e.id) && !linked.has(e.id) && e.f === x.f);
+    if (i >= 0 && list[i].u <= x.u) { list.splice(i, 1); removed++; }
+    const cur = dm.get(x.id); if (!cur || cur.u < x.u) dm.set(x.id, x);
+  });
+  const ids = new Set(list.map(e => e.id));
+  return { list, dels: [...dm.values()].filter(x => !ids.has(x.id)), added, updated, removed };
+}
+let syncPlan = null;
+function syncPreview(p) {
+  const box = $('syncPrev'); box.textContent = '';
+  const msg = document.createElement('p'); msg.style.margin = '0';
+  const parts = [p.added && p.added + ' new', p.updated && p.updated + ' updated', p.removed && p.removed + ' removed'].filter(Boolean);
+  msg.textContent = parts.length ? 'Ready to merge: ' + parts.join(', ') + '.' : 'Everything is already in sync.';
+  box.append(msg); $('syncDo').classList.toggle('hide', !parts.length && JSON.stringify(p.list.map(e => e.id).sort()) === JSON.stringify(entries.map(e => e.id).sort()));
+}
+async function checkSync(text) {
+  try { const inc = await readCode(text); if (!inc) { $('syncPrev').textContent = 'That doesn’t look like a Ploggy sync code.'; $('syncDo').classList.add('hide'); return false; }
+    syncPlan = planMerge(inc); syncPreview(syncPlan); return true; }
+  catch (e) { $('syncPrev').textContent = e.message === 'old' ? 'This device’s browser is too old to read that code. Update iOS/Android and try again.' : 'That code is damaged or incomplete. Send it again.'; $('syncDo').classList.add('hide'); return false; }
+}
+$('syncSend').onclick = async () => {
+  if (!entries.length) { toast('Nothing to send yet'); return; }
+  const code = await makeCode(), text = 'Ploggy sync code. On your other device, open Ploggy → Settings → Receive from another device.\n\n' + code;
+  try { if (navigator.share) { await navigator.share({ title: 'Ploggy sync', text }); settings.lastSync = todayStr(); saveSettings(); render(); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(code); settings.lastSync = todayStr(); saveSettings(); render(); toast('Code copied. Paste it on your other device'); } catch (e) { $('syncBox').classList.remove('hide'); $('syncPaste').value = code; $('syncPrev').textContent = 'Copy this code and paste it on your other device.'; }
+};
+$('syncRecv').onclick = async () => {
+  $('syncBox').classList.remove('hide'); $('syncPaste').value = ''; $('syncPrev').textContent = ''; $('syncDo').classList.add('hide');
+  try { const t = await navigator.clipboard.readText(); if (t && /PLOGGY1\./.test(t)) { $('syncPaste').value = t; await checkSync(t); return; } } catch (e) {}
+  $('syncPrev').textContent = 'Paste the code you sent from your other device, then tap Check.'; $('syncPaste').focus();
+};
+$('syncCheck').onclick = () => checkSync($('syncPaste').value);
+$('syncDo').onclick = () => {
+  if (!syncPlan) return; const p = syncPlan; syncPlan = null;
+  const before = entries.slice(), beforeDels = dels.slice();
+  entries = p.list; dels = p.dels;
+  if (!persist()) { entries = before; dels = beforeDels; return; }
+  settings.lastSync = todayStr(); saveSettings(); render();
+  $('syncBox').classList.add('hide'); $('syncPaste').value = '';
+  toast('Synced', () => { entries = before; dels = beforeDels; persist(); render(); toast('Sync undone'); });
 };
 
 /* ---------- start ---------- */
