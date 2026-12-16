@@ -13,6 +13,9 @@ A private personal log with next-day predictions. Your entries stay on your phon
 - **Android:** open the link in **Chrome** → ⋮ → **Add to Home screen** or **Install app**.
 Always open Ploggy from its icon; the browser tab has separate storage.
 
+## Quick log (Android)
+Long-press the Ploggy icon and tap **Log now** to log without opening the app.
+
 ## Bring in your history
 Settings (gear) → Import or restore → paste your backup → **Check** → **Save to my log**. Do this on each phone.
 

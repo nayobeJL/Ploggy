@@ -1,13 +1,19 @@
 'use strict';
 (() => {
 const $ = id => document.getElementById(id);
+const MONF = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const DAY = 864e5, MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'], WD = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const CATS = [
-  { name: 'Type', tags: ['Pebbles', 'Hard', 'Normal', 'Soft', 'Diarrhea'] },
+  { name: 'Type', tags: ['Pebbles (1)', 'Lumpy (2)', 'Cracked (3)', 'Smooth (4)', 'Soft blobs (5)', 'Mushy (6)', 'Watery (7)'] },
   { name: 'Feel', tags: ['Easy', 'Struggle', 'Pain'] },
   { name: 'Cycle', tags: ['Before period', 'During period', 'After period'] },
-  { name: 'Triggers', tags: ['Had caffeine', 'Had dairy', 'Lots of fruit', 'Took Adderall', 'Took fiber', 'Laxative', 'Stool softener', 'Big meal'] }
+  { name: 'Triggers', tags: ['Had caffeine', 'Had dairy', 'Lots of fruit', 'Took Adderall', 'Took fiber', 'Laxative', 'Stool softener', 'Big meal'] },
+  { name: 'Life', tags: ['Little water', 'Lots of water', 'Poor sleep', 'Stressed', 'Exercised', 'Traveling', 'Ate late'] }
 ];
+const OLD_TAGS = { pebbles: 'Pebbles (1)', hard: 'Lumpy (2)', normal: 'Smooth (4)', soft: 'Soft blobs (5)', diarrhea: 'Watery (7)', 'on period': 'During period', 'after coffee': 'Had caffeine', 'after meal': 'Big meal' };
+const migrateNote = n => n ? n.split(/\s*,\s*/).map(p => OLD_TAGS[p.toLowerCase()] || p).join(', ') : n;
+const bristol = t => { const m = /^(.*) \((\d)\)$/.exec(t); return m ? { n: m[2], w: m[1] } : null; };
+const tagText = t => { const b = bristol(t); return b ? b.n + ' · ' + b.w : t; };
 const TAGS = CATS.flatMap(c => c.tags);
 const KEY = 'plog.v1', PREV = 'plog.v1.prev', TMP = 'plog.v1.tmp', SET = 'plog.settings';
 const pad = n => String(n).padStart(2, '0');
@@ -37,7 +43,7 @@ function load() {
   if (!full && localStorage.getItem(KEY)) { list = readKey(PREV); recovered = list ? 'Your saved log was damaged, so the last good copy was restored.' : 'Your saved log was damaged and couldn’t be recovered. Restore from a backup in Settings.'; }
   list = list || [];
   let bad = 0; entries = [];
-  for (const e of list) { const c = clean(e); if (validEntry(c)) entries.push(c); else bad++; }
+  for (const e of list) { const c = clean(e); c.n = migrateNote(c.n).slice(0, 80); if (validEntry(c)) entries.push(c); else bad++; }
   if (bad) recovered += (recovered ? ' ' : '') + bad + ' invalid entr' + (bad > 1 ? 'ies were' : 'y was') + ' skipped.';
   try { const s = JSON.parse(localStorage.getItem(SET) || '{}'); settings = { alert: s.alert !== false, lastBackup: typeof s.lastBackup === 'string' ? s.lastBackup : '', lastSync: typeof s.lastSync === 'string' ? s.lastSync : '' }; } catch (e) {}
 }
@@ -81,7 +87,32 @@ function analyse() {
   for (let i = 1; i < bm.length; i++) { const a = dn(bm[i - 1].d), b = dn(bm[i].d); if (marks.some(g => g > a && g <= b)) continue; gaps.push(b - a); covered += b - a; }
   const pos = gaps.filter(g => g > 0).sort((a, b) => a - b);
   const p90 = pos.length >= 10 ? pos[Math.ceil(.9 * pos.length) - 1] : null;
-  return { bm, pos, covered, p90 };
+  const gl = []; for (let i = 1; i < bm.length; i++) { const a = dn(bm[i - 1].d), b = dn(bm[i].d); if (b > a && !marks.some(g => g > a && g <= b)) gl.push({ g: b - a, end: b, start: a }); }
+  const model = tuneModel(gl);
+  return { bm, pos, covered, p90, gl, model };
+}
+/* ---------- prediction model: recent gaps count more ---------- */
+const HALF_LIVES = [90, 180, 365, 0]; // 0 = every gap counts the same
+const weigh = (gl, asOf, hl) => gl.filter(x => x.end <= asOf).map(x => ({ g: x.g, w: hl ? Math.pow(.5, (asOf - x.end) / hl) : 1 }));
+function nextDays(wl, s, from, n) {
+  const base = wl.reduce((a, x) => a + (x.g >= Math.max(s, 1) ? x.w : 0), 0), out = [];
+  for (let k = from; k < from + n; k++) out.push(base ? wl.reduce((a, x) => a + (x.g === s + k ? x.w : 0), 0) / base : 0);
+  return out;
+}
+function medianDay(wl) { const p = nextDays(wl, 0, 1, 40); let c = 0; for (let i = 0; i < p.length; i++) { c += p[i]; if (c >= .5) return i + 1; } return null; }
+let modelCache = { key: '', model: null };
+function tuneModel(gl) {
+  const key = gl.length + ':' + (gl.length ? gl[gl.length - 1].end : 0) + ':' + todayStr();
+  if (modelCache.key === key) return modelCache.model;
+  let best = { hl: 0, hit: -1, n: 0 };
+  const tests = gl.slice(-120).filter((x, i, arr) => gl.indexOf(x) >= 15);
+  HALF_LIVES.forEach(hl => {
+    let hit = 0, n = 0;
+    tests.forEach(x => { const wl = weigh(gl, x.start, hl); if (wl.length < 10) return; const d = medianDay(wl); if (d == null) return; n++; if (Math.abs(d - x.g) <= 1) hit++; });
+    if (n && (hit / n > best.hit + 0.005 || best.hit < 0)) best = { hl, hit: hit / n, n };
+  });
+  const model = { hl: best.hl, acc: best.hit, n: best.n };
+  modelCache = { key, model }; return model;
 }
 
 /* ---------- views ---------- */
@@ -112,13 +143,15 @@ function renderSeg() {
     $('seg').append(b);
   });
   $('segI').style.transform = 'translateX(' + (cat * 100) + '%)';
+  $('bLegendBtn').classList.toggle('hide', cat !== 0); if (cat !== 0) $('bLegend').classList.add('hide');
 }
 function renderWheel() {
   $('wheel').querySelectorAll('.tag').forEach(b => b.remove());
   const tags = CATS[cat].tags, n = tags.length, off = n === 2 ? 90 : 0, size = n >= 7 ? 21 : n >= 5 ? 24 : 26;
   $('wheel').style.setProperty('--sz', size + '%'); $('wheel').style.setProperty('--r', (37 / size * 100).toFixed(0) + '%'); $('wheel').classList.toggle('many', n >= 7);
   tags.forEach((t, i) => {
-    const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.dataset.t = t; b.textContent = t;
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'tag'; b.dataset.t = t; const br = bristol(t);
+    if (br) { const nb = document.createElement('b'); nb.className = 'bn'; nb.textContent = br.n; const w = document.createElement('span'); w.textContent = br.w; b.append(nb, w); b.classList.add('br'); b.setAttribute('aria-label', 'Type ' + br.n + ', ' + br.w); } else b.textContent = t;
     b.setAttribute('aria-pressed', picked.has(t));
     b.style.setProperty('--a', (off + i * 360 / n) + 'deg'); b.style.setProperty('--d', (i * 60) + 'ms');
     $('wheel').append(b);
@@ -159,10 +192,11 @@ function render() {
     if (pos.length < 5) { $('lead').textContent = 'Last entry ' + ago; $('pred').textContent = 'Need more data'; $('sub').textContent = 'Predictions start after 6 entries.'; $('week').innerHTML = ''; }
     else {
       const startK = s === 0 ? 1 : 0, base = pos.filter(g => g >= Math.max(s, 1)).length;
+      const wl = weigh(A.gl, t, A.model.hl), probs = nextDays(wl, s, startK, 30);
       const rows = []; let cum = 0, by50 = null;
-      for (let k = startK; k < startK + 5; k++) { const g = s + k, p = base ? pos.filter(x => x === g).length / base : 0; cum += p; const d = fromDn(t + k); rows.push({ d, p, k }); if (by50 == null && cum >= .5) by50 = d; }
+      probs.forEach((p, i) => { const k = startK + i; cum += p; const d = fromDn(t + k); if (i < 5) rows.push({ d, p, k }); if (by50 == null && cum >= .5) by50 = d; });
       if (base < 3) { $('lead').textContent = 'Last entry ' + ago; $('pred').textContent = 'Longer than usual'; $('sub').textContent = 'This is longer than almost all your past gaps, so the odds below are rough.'; }
-      else { $('lead').textContent = 'Most likely next day'; $('pred').textContent = by50 ? (by50 === todayStr() ? 'Today' : fmt(by50)) : 'After ' + fmt(rows[rows.length - 1].d); $('sub').textContent = '50% chance by then. Last entry ' + ago + (last.t ? ' at ' + fmtT(last.t) : '') + '.'; }
+      else { $('lead').textContent = 'Most likely next day'; $('pred').textContent = by50 ? (by50 === todayStr() ? 'Today' : fmt(by50)) : 'Hard to say'; $('sub').textContent = '50% chance by then. Last entry ' + ago + (last.t ? ' at ' + fmtT(last.t) : '') + '.'; }
       const mx = Math.max(...rows.map(r => r.p), .01);
       const topP = Math.max(...rows.map(r => r.p));
       requestAnimationFrame(() => requestAnimationFrame(() => document.querySelectorAll('.ring').forEach(r => r.style.setProperty('--p', r.dataset.p))));
@@ -204,13 +238,19 @@ function setGauge(s, A) {
 /* ---------- calendar ---------- */
 let calY, calM, selDay = null;
 { const d = new Date(); calY = d.getFullYear(); calM = d.getMonth(); }
-let calMode = 'month';
+let calMode = 'month', tagFilter = '';
+{ const sel = $('tagFilter'); CATS.forEach(c => { const g = document.createElement('optgroup'); g.label = c.name; c.tags.forEach(t => { const o = document.createElement('option'); o.value = t; o.textContent = tagText(t); g.append(o); }); sel.append(g); });
+  sel.onchange = () => { tagFilter = sel.value; renderCal(); }; }
+const hasTag = (e, t) => e.n && e.n.split(/\s*,\s*/).includes(t);
+function filterDays() { if (!tagFilter) return null; const s = new Set(); entries.forEach(e => { if (e.k === 'bm' && hasTag(e, tagFilter)) s.add(e.d); }); return s; }
+function filterNote(set, scope) { const n = $('filtNote'); if (!set) { n.classList.add('hide'); return; } const k = [...set].filter(scope).length; n.textContent = k + (k === 1 ? ' day' : ' days') + ' with ' + tagText(tagFilter) + ' here'; n.classList.remove('hide'); }
 document.querySelectorAll('#calMode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
 function setMode(m) { calMode = m; document.querySelectorAll('#calMode button').forEach(x => x.setAttribute('aria-selected', x.dataset.m === m));
   $('yearCard').classList.toggle('hide', m !== 'year'); $('monthCard').classList.toggle('hide', m !== 'month'); $('dayCard').classList.toggle('hide', m !== 'month'); renderCal(); }
 $('prevY').onclick = () => { calY--; renderCal(); };
 $('nextY').onclick = () => { calY++; renderCal(); };
 function renderYear() {
+  const filt = filterDays(); filterNote(filt, d => d.slice(0, 4) === String(calY));
   $('yTitle').textContent = calY;
   const cnt = {}; entries.forEach(e => { if (e.k === 'bm') cnt[e.d] = (cnt[e.d] || 0) + 1; });
   const today = todayStr(), box = $('ygrid'); box.textContent = ''; let total = 0;
@@ -220,7 +260,7 @@ function renderYear() {
     const first = new Date(calY, m, 1).getDay(), days = new Date(calY, m + 1, 0).getDate(); let n = 0;
     for (let i = 0; i < first; i++) { const x = document.createElement('i'); x.className = 'e'; g.append(x); }
     for (let d = 1; d <= days; d++) { const ds = calY + '-' + pad(m + 1) + '-' + pad(d), x = document.createElement('i');
-      if (cnt[ds]) { x.classList.add('on'); n += cnt[ds]; } if (ds > today) x.classList.add('f'); if (ds === today) x.classList.add('t'); g.append(x); }
+      if (cnt[ds]) { x.classList.add(filt && !filt.has(ds) ? 'dim' : 'on'); n += cnt[ds]; } if (ds > today) x.classList.add('f'); if (ds === today) x.classList.add('t'); g.append(x); }
     total += n; btn.setAttribute('aria-label', MON[m] + ' ' + calY + ', ' + n + ' entries');
     btn.onclick = () => { calM = m; setMode('month'); };
     btn.append(t, g); box.append(btn);
@@ -233,13 +273,15 @@ function renderCal() {
   if (calMode === 'year') { renderYear(); return; }
   $('mTitle').textContent = MON[calM] + ' ' + calY;
   const first = new Date(calY, calM, 1).getDay(), days = new Date(calY, calM + 1, 0).getDate(), today = todayStr();
-  const cnt = {}, gapD = new Set();
+  const cnt = {}, gapD = new Set(), filt = filterDays();
   entries.forEach(e => { if (e.k === 'bm') cnt[e.d] = (cnt[e.d] || 0) + 1; else gapD.add(e.d); });
+  filterNote(filt, d => d.slice(0, 7) === calY + '-' + pad(calM + 1));
   let h = WD.map(w => '<div class="wd">' + w[0] + '</div>').join('');
   for (let i = 0; i < first; i++) h += '<button class="blank" tabindex="-1" aria-hidden="true"></button>';
   for (let d = 1; d <= days; d++) {
     const ds = calY + '-' + pad(calM + 1) + '-' + pad(d), c = cnt[ds] || 0;
-    const cls = [c ? 'on' : '', gapD.has(ds) ? 'gapday' : '', ds === today ? 'today' : '', ds === selDay ? 'sel' : ''].join(' ');
+    const fd = filt && c && !filt.has(ds);
+    const cls = [c ? (fd ? 'dim' : 'on') : '', gapD.has(ds) ? 'gapday' : '', ds === today ? 'today' : '', ds === selDay ? 'sel' : ''].join(' ');
     h += '<button class="' + cls + '" data-d="' + ds + '" aria-label="' + fmtY(ds) + (c ? ', ' + c + ' logged' : '') + '">' + d + (c > 1 ? '<small>×' + c + '</small>' : '') + '</button>';
   }
   $('cal').innerHTML = h;
@@ -286,7 +328,7 @@ function openForm(entry) {
   $('addBtn').classList.add('hide'); $('addForm').classList.remove('hide');
   const box = $('aTags'); box.textContent = '';
   CATS.forEach(c => { const l = document.createElement('span'); l.textContent = c.name; box.append(l);
-    c.tags.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = t; b.setAttribute('aria-pressed', aPicked.has(t)); b.onclick = () => { aPicked.has(t) ? aPicked.delete(t) : aPicked.add(t); b.setAttribute('aria-pressed', aPicked.has(t)); }; box.append(b); }); });
+    c.tags.forEach(t => { const b = document.createElement('button'); b.type = 'button'; b.textContent = tagText(t); b.setAttribute('aria-pressed', aPicked.has(t)); b.onclick = () => { aPicked.has(t) ? aPicked.delete(t) : aPicked.add(t); b.setAttribute('aria-pressed', aPicked.has(t)); }; box.append(b); }); });
   renderDay(); $('addForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 $('aCancel').onclick = closeAdd;
@@ -372,7 +414,64 @@ function renderYearOverview(bm) {
   } else note = 'No entries in ' + y + '.';
   $('yoNote').textContent = note;
 }
+function renderWrap(bm) {
+  const now = new Date(); let y = now.getFullYear(), m = now.getMonth(), soFar = true;
+  if (now.getDate() <= 3) { m--; if (m < 0) { m = 11; y--; } soFar = false; }
+  const key = y + '-' + pad(m + 1), list = bm.filter(e => e.d.slice(0, 7) === key);
+  const pk = m === 0 ? (y - 1) + '-12' : y + '-' + pad(m), prev = bm.filter(e => e.d.slice(0, 7) === pk).length;
+  $('wrapKicker').textContent = soFar ? 'Your month so far' : 'Ploggy wrapped';
+  $('wrapTitle').textContent = MONF[m] + ' in plops';
+  const grid = $('wrapGrid'); grid.textContent = '';
+  const tagsOf = e => e.n ? e.n.split(/\s*,\s*/) : [];
+  const cnt = {}; list.forEach(e => tagsOf(e).forEach(t => { if (TAGS.includes(t)) cnt[t] = (cnt[t] || 0) + 1; }));
+  const topTag = Object.entries(cnt).filter(([t]) => !bristol(t)).sort((a, b) => b[1] - a[1])[0];
+  const topType = Object.entries(cnt).filter(([t]) => bristol(t)).sort((a, b) => b[1] - a[1])[0];
+  const dw = [0, 0, 0, 0, 0, 0, 0]; list.forEach(e => dw[new Date(dn(e.d) * DAY).getUTCDay()]++);
+  const topDay = dw.indexOf(Math.max(...dw));
+  const FULL = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+  const cells = [[String(list.length), 'plops' + (prev ? ' (' + (list.length >= prev ? '+' : '') + (list.length - prev) + ' vs ' + MON[(m + 11) % 12] + ')' : '')], [list.length ? FULL[topDay] : '—', 'favorite day'], [topType ? 'Type ' + bristol(topType[0]).n : '—', topType ? 'most common type' : 'no types logged'], [topTag ? topTag[0] : '—', topTag ? 'top tag (' + topTag[1] + '×)' : 'no tags logged']];
+  cells.forEach(([v, l]) => { const d = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span'); b.textContent = v; s.textContent = l; d.append(b, s); grid.append(d); });
+  const fun = list.length === 0 ? 'Nothing logged yet this month. The calf is waiting.' : list.length >= 12 ? 'A very regular month. The calf is proud.' : list.length >= 6 ? 'Steady rhythm. Keep it moo-ving.' : 'A quieter month. Water and fiber might help things along.';
+  $('wrapFun').textContent = fun;
+}
+function renderPatterns(A) {
+  renderWrap(A.bm);
+  const { bm, gl } = A, box = $('patterns'); box.textContent = '';
+  const gapAt = new Map(); gl.forEach(x => gapAt.set(x.end, x.g));
+  const allG = gl.map(x => x.g), avg = a => a.reduce((s, v) => s + v, 0) / (a.length || 1), base = avg(allG);
+  const tagsOf = e => e.n ? e.n.split(/\s*,\s*/) : [];
+  const rows = [];
+  TAGS.filter(t => !bristol(t)).forEach(t => {
+    const hits = bm.filter(e => tagsOf(e).includes(t)), g = hits.map(e => gapAt.get(dn(e.d))).filter(v => v != null);
+    if (g.length < 3) return;
+    const diff = avg(g) - base, ty = hits.map(e => tagsOf(e).map(bristol).find(Boolean)).filter(Boolean).map(b => +b.n);
+    rows.push({ t, n: hits.length, diff, gap: avg(g), ty: ty.length >= 3 ? avg(ty) : null });
+  });
+  rows.sort((a, b) => Math.abs(b.diff) - Math.abs(a.diff));
+  rows.slice(0, 8).forEach(r => {
+    const d = document.createElement('div'); d.className = 'pat';
+    const l = document.createElement('div'), b = document.createElement('b'), s = document.createElement('span');
+    b.textContent = r.t; s.textContent = 'Came after ' + r.gap.toFixed(1) + ' days on average · ' + r.n + ' times' + (r.ty ? ' · usually type ' + Math.round(r.ty) : '');
+    l.append(b, s);
+    const tag = document.createElement('i'); const ad = Math.abs(r.diff);
+    tag.textContent = ad < .3 ? 'No change' : ad.toFixed(1) + ' days ' + (r.diff < 0 ? 'sooner' : 'later');
+    d.append(l, tag); box.append(d);
+  });
+  $('patNote').textContent = rows.length ? 'Compared with your usual wait of ' + base.toFixed(1) + ' days between entries. A pattern isn’t proof of a cause, and a few entries can be misleading.' : 'Patterns show up here once you’ve used a tag at least 3 times. Tag your logs and check back in a few weeks.';
+  // Bristol distribution
+  const t = dn(todayStr()), rec = bm.filter(e => t - dn(e.d) < 90), cnt = [0, 0, 0, 0, 0, 0, 0];
+  rec.forEach(e => tagsOf(e).forEach(x => { const br = bristol(x); if (br) cnt[+br.n - 1]++; }));
+  const total = cnt.reduce((a, v) => a + v, 0);
+  bars($('bristolBars'), CATS[0].tags.map((x, i) => [String(i + 1) + ' ' + bristol(x).w.split(' ')[0], cnt[i]]));
+  $('bristolNote').textContent = total ? Math.round((cnt[2] + cnt[3]) / total * 100) + '% were type 3–4, the ideal range. ' + Math.round((cnt[0] + cnt[1]) / total * 100) + '% were hard (1–2) and ' + Math.round((cnt[4] + cnt[5] + cnt[6]) / total * 100) + '% were loose (5–7).' : 'Pick a type when you log to see this.';
+  // accuracy
+  const m = A.model;
+  $('accPct').textContent = m.n ? Math.round(m.acc * 100) + '%' : '—';
+  $('accText').textContent = m.n ? 'within a day of the right day' : 'not enough history yet';
+  $('accNote').textContent = m.n ? 'Tested on your last ' + m.n + ' entries, predicting each one using only the data before it. ' + (m.hl ? 'Recent gaps count more (they lose half their weight every ' + (m.hl >= 365 ? 'year' : m.hl >= 180 ? '6 months' : '3 months') + '), which tested best for you.' : 'Every gap counts equally, which tested best for you.') : 'Accuracy shows once you have about 25 entries.';
+}
 function renderInsights({ bm, pos }) {
+  renderPatterns(arguments[0]);
   renderYearOverview(bm);
   if (!bm.length) { ['gapBars', 'months', 'dow'].forEach(id => $(id).textContent = ''); $('gapNote').textContent = 'No entries yet.'; $('dowNote').textContent = ''; $('todNote').textContent = ''; return; }
   const cnt = {}; pos.forEach(g => { const k = Math.min(g, 8); cnt[k] = (cnt[k] || 0) + 1; });
@@ -404,8 +503,11 @@ function renderInsights({ bm, pos }) {
   $('todNote').textContent = timed.length >= 8 ? 'Usually between ' + mm(timed[Math.floor(.25 * (timed.length - 1))]) + ' and ' + mm(timed[Math.floor(.75 * (timed.length - 1))]) + ', based on ' + timed.length + ' timed entries.' : timed.length + ' of 8 timed entries so far. Every Log now saves the time, and your usual time shows here after 8.';
 }
 
+const SAYS = ['Moo-velous!', 'Plop logged!', 'Udderly done!', 'Nice one!', 'Way to go!', 'Smooth moo-ve!', 'Got it!', 'Holy cow!'];
+function calfPop() { const p = $('calfPop'); $('calfSay').textContent = SAYS[Math.floor(Math.random() * SAYS.length)]; p.classList.remove('hide'); p.style.animation = 'none'; void p.offsetWidth; p.style.animation = ''; clearTimeout(calfPop.t); calfPop.t = setTimeout(() => p.classList.add('hide'), 1900); }
 /* ---------- log now ---------- */
 let lastLog = 0;
+$('bLegendBtn').onclick = () => $('bLegend').classList.toggle('hide');
 $('noteBtn').onclick = () => { $('noteBtn').classList.add('hide'); $('note').classList.remove('hide'); $('note').focus(); };
 
 $('log').onclick = () => {
@@ -414,7 +516,7 @@ $('log').onclick = () => {
   const n = [...picked, ...(free ? [free] : [])].join(', ').slice(0, 80);
   const e = clean({ d: todayStr(), t: nowTime(), n, k: 'bm' });
   if (commit(() => entries.push(e), 'Logged ' + fmtT(e.t), () => commit(() => { entries = entries.filter(x => x.id !== e.id); }, 'Removed'))) {
-    lastLog = Date.now(); const lb = $('log'); lb.classList.remove('done'); void lb.offsetWidth; lb.classList.add('done'); $('note').value = ''; $('note').classList.add('hide'); $('noteBtn').classList.remove('hide'); picked.clear(); renderSeg(); renderWheel();
+    calfPop(); lastLog = Date.now(); const lb = $('log'); lb.classList.remove('done'); void lb.offsetWidth; lb.classList.add('done'); $('note').value = ''; $('note').classList.add('hide'); $('noteBtn').classList.remove('hide'); picked.clear(); renderSeg(); renderWheel();
   }
 };
 
@@ -461,7 +563,8 @@ function parse(text) {
     const ds = y + '-' + pad(mo) + '-' + pad(d);
     let t = ''; const tm = rest.match(/\b(\d{1,2}):(\d\d)\s*([ap]\.?m\.?)?/i);
     if (tm) { let h = +tm[1]; const ap = (tm[3] || '').toLowerCase(); if (ap.startsWith('p') && h < 12) h += 12; if (ap.startsWith('a') && h === 12) h = 0; if (h < 24 && +tm[2] < 60) t = pad(h) + ':' + tm[2]; rest = rest.replace(tm[0], ''); }
-    const n = rest.replace(/^[\s(]+|[\s)]+$/g, '').replace(/\s+/g, ' ').slice(0, 80);
+    let nr = rest.trim(); if (/^\(.*\)$/.test(nr)) nr = nr.slice(1, -1); else nr = nr.replace(/^\(+/, '');
+    const n = migrateNote(nr.replace(/\s+/g, ' ').trim()).slice(0, 80);
     if (!validDate(ds)) { probs.push('Line ' + (i + 1) + ': ' + line.slice(0, 20) + ' — ' + (ds > todayStr() ? 'date is in the future' : 'not a real date')); return; }
     if (pendingGap) { const prev = out.filter(e => e.k === 'bm').pop(); if (prev) out.push(clean({ d: fromDn(dn(prev.d) + 1), t: '', n: '', k: 'gap' })); pendingGap = false; }
     out.push(clean({ d: ds, t, n, k: 'bm' }));
@@ -486,6 +589,72 @@ $('doImp').onclick = () => {
     $('paste').value = ''; $('preview').textContent = 'Saved ' + add.filter(e => e.k === 'bm').length + ' entries.'; $('doImp').classList.add('hide');
   }
 };
+
+/* ---------- doctor report ---------- */
+let pdfLib = null;
+function loadPdf() { if (pdfLib) return pdfLib; pdfLib = new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'jspdf.umd.min.js'; s.onload = () => ok(window.jspdf.jsPDF); s.onerror = () => { pdfLib = null; no(new Error('load')); }; document.head.append(s); }); return pdfLib; }
+async function makeReport(days) {
+  const jsPDF = await loadPdf(), doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const W = 612, M = 48, t = dn(todayStr()), from = t - days + 1;
+  const all = analyse(), bm = all.bm.filter(e => dn(e.d) >= from), marks = entries.filter(e => e.k === 'gap' && dn(e.d) >= from);
+  const tagsOf = e => e.n ? e.n.split(/\s*,\s*/) : [];
+  const gaps = all.gl.filter(x => x.end >= from).map(x => x.g), sorted = gaps.slice().sort((a, b) => a - b);
+  const med = sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null, longest = sorted.length ? sorted[sorted.length - 1] : null;
+  const COCOA = [59, 36, 32], ROSE = [231, 163, 174], SOFT = [107, 85, 80];
+  let y = M;
+  const line = (txt, size = 10, bold = false, col = [0, 0, 0], x = M) => { doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setFontSize(size); doc.setTextColor(...col); doc.text(txt, x, y); };
+  const need = h => { if (y + h > 792 - M) { doc.addPage(); y = M; } };
+  const longFmt = s => { const d = new Date(dn(s) * DAY); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear(); };
+  // header
+  doc.setFillColor(...ROSE); doc.rect(0, 0, W, 6, 'F');
+  line('Bowel movement log summary', 20, true, COCOA); y += 18;
+  line(longFmt(fromDn(from)) + ' to ' + longFmt(todayStr()) + ' (' + days + ' days)  -  self-recorded with Ploggy', 10, false, SOFT); y += 26;
+  // key numbers
+  const perWk = bm.length / days * 7, longGaps = gaps.filter(g => g >= 4).length;
+  const stats = [[String(bm.length), 'bowel movements'], [perWk.toFixed(1), 'per week'], [med ? med + ' days' : '-', 'typical time between'], [longest ? longest + ' days' : '-', 'longest gap']];
+  stats.forEach(([v, l], i) => { const x = M + i * ((W - 2 * M) / 4); doc.setFont('helvetica', 'bold'); doc.setFontSize(18); doc.setTextColor(...COCOA); doc.text(v, x, y); doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(...SOFT); doc.text(l, x, y + 13); });
+  y += 32;
+  line('Gaps of 4 days or more: ' + longGaps + '.' + (marks.length ? ' Some days in this period were not logged, so counts may be low.' : ''), 10); y += 26;
+  // weekly bars
+  line('Bowel movements per week', 12, true, COCOA); y += 10;
+  const weeks = Math.ceil(days / 7), wc = Array(weeks).fill(0); bm.forEach(e => { const w = Math.floor((dn(e.d) - from) / 7); if (w >= 0 && w < weeks) wc[w]++; });
+  const cw = (W - 2 * M) / weeks, mx = Math.max(1, ...wc), ch = 70;
+  wc.forEach((n, i) => { const h = n / mx * ch, x = M + i * cw; doc.setFillColor(...(n ? ROSE : [240, 228, 226])); doc.rect(x + 2, y + ch - Math.max(h, 1.5), cw - 4, Math.max(h, 1.5), 'F'); doc.setFontSize(8); doc.setTextColor(...COCOA); if (n) doc.text(String(n), x + cw / 2, y + ch - h - 3, { align: 'center' }); });
+  y += ch + 12; doc.setFontSize(8); doc.setTextColor(...SOFT); doc.text('week of ' + longFmt(fromDn(from)), M, y); doc.text('this week', W - M, y, { align: 'right' }); y += 26;
+  // Bristol
+  const bc = [0, 0, 0, 0, 0, 0, 0]; bm.forEach(e => tagsOf(e).forEach(x => { const b = bristol(x); if (b) bc[+b.n - 1]++; })); const bt = bc.reduce((a, v) => a + v, 0);
+  line('Stool type (Bristol Stool Scale)', 12, true, COCOA); y += 16;
+  if (bt) { const names = CATS[0].tags.map(x => bristol(x).w); bc.forEach((n, i) => { line('Type ' + (i + 1) + ' - ' + names[i], 10, false, [0, 0, 0]); doc.setFillColor(...ROSE); doc.rect(M + 150, y - 8, (W - 2 * M - 200) * n / Math.max(1, ...bc), 9, 'F'); line(String(n), 10, true, COCOA, W - M - 20); y += 15; });
+    line(Math.round((bc[0] + bc[1]) / bt * 100) + '% hard (1-2), ' + Math.round((bc[2] + bc[3]) / bt * 100) + '% normal (3-4), ' + Math.round((bc[4] + bc[5] + bc[6]) / bt * 100) + '% loose (5-7), out of ' + bt + ' typed entries.', 9, false, SOFT); y += 24; }
+  else { line('No stool types recorded in this period.', 10, false, SOFT); y += 24; }
+  // symptoms and factors
+  const groups = CATS.slice(1).map(c => [c.name === 'Feel' ? 'How it felt' : c.name === 'Triggers' ? 'Possible triggers' : c.name === 'Cycle' ? 'Menstrual cycle' : 'Lifestyle', c.tags.map(x => [x, bm.filter(e => tagsOf(e).includes(x)).length]).filter(x => x[1])]).filter(g => g[1].length);
+  need(40); line('Symptoms and factors noted', 12, true, COCOA); y += 16;
+  if (groups.length) groups.forEach(([name, list]) => { need(16); line(name + ':', 10, true); line(list.map(([x, n]) => x + ' (' + n + ')').join(', '), 10, false, [0, 0, 0], M + 110); y += 15; });
+  else { line('None recorded in this period.', 10, false, SOFT); y += 15; }
+  y += 14;
+  // day by day
+  need(40); line('Day-by-day log', 12, true, COCOA); y += 16;
+  const rows = entries.filter(e => dn(e.d) >= from).sort(sortAsc);
+  doc.setFontSize(9);
+  rows.forEach(e => { need(13); const d = new Date(dn(e.d) * DAY), ds = WD[d.getUTCDay()] + ' ' + MON[d.getUTCMonth()] + ' ' + d.getUTCDate();
+    if (e.k === 'gap') { line(ds + '   (days before this were not logged)', 9, false, SOFT); y += 12; return; }
+    const notes = tagsOf(e).map(tagText).join(', ').replace(/·/g, '-');
+    line(ds, 9, true, COCOA); line(e.t ? fmtT(e.t) : '-', 9, false, [0, 0, 0], M + 85); const wrapped = doc.splitTextToSize(notes || '', W - 2 * M - 150);
+    wrapped.forEach((ln, i) => { if (i) { y += 11; need(11); } line(ln, 9, false, [0, 0, 0], M + 150); }); y += 13; });
+  if (!rows.length) { line('No entries in this period.', 10, false, SOFT); }
+  const pages = doc.getNumberOfPages(); for (let p = 1; p <= pages; p++) { doc.setPage(p); doc.setFontSize(8); doc.setTextColor(...SOFT); doc.text('Generated ' + longFmt(todayStr()) + '  -  page ' + p + ' of ' + pages, W / 2, 792 - 24, { align: 'center' }); }
+  return doc.output('blob');
+}
+document.querySelectorAll('[data-rep]').forEach(b => b.onclick = async () => {
+  if (!entries.length) { toast('Nothing to report yet'); return; }
+  const days = +b.dataset.rep; toast('Making your report…');
+  try { const blob = await makeReport(days), file = new File([blob], 'ploggy-report-' + days + 'd-' + todayStr() + '.pdf', { type: 'application/pdf' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: 'Ploggy report' }); } catch (e) {} }
+    else { const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }
+    $('toast').classList.add('hide');
+  } catch (e) { toast('Couldn’t make the report. Open the app online once, then try again.'); }
+});
 
 /* ---------- sync between devices ---------- */
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
@@ -566,8 +735,17 @@ $('syncDo').onclick = () => {
 };
 
 /* ---------- start ---------- */
+function quickLog() {
+  const q = new URLSearchParams(location.search); if (q.get('log') !== '1') return;
+  try { history.replaceState(null, '', location.pathname); } catch (e) {}
+  let last = 0; try { last = +localStorage.getItem('ploggy.qlog') || 0; } catch (e) {}
+  if (Date.now() - last < 60000) return;
+  try { localStorage.setItem('ploggy.qlog', String(Date.now())); } catch (e) {}
+  const e = clean({ d: todayStr(), t: nowTime(), n: '', k: 'bm' });
+  if (commit(() => entries.push(e), 'Logged ' + fmtT(e.t), () => commit(() => { entries = entries.filter(x => x.id !== e.id); }, 'Removed'))) calfPop();
+}
 setTimeout(() => { const sp = $('splash'); if (sp) { sp.classList.add('out'); setTimeout(() => sp.remove(), 700); } }, matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1400);
-load(); render();
+load(); render(); setTimeout(quickLog, 1500);
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 if ('serviceWorker' in navigator) {
   const had = !!navigator.serviceWorker.controller; let reloaded = false;
