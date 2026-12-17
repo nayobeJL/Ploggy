@@ -414,6 +414,66 @@ nav button[aria-current=page] .f{opacity:1}
 </nav>
 <div id="calfPop" class="hide" aria-hidden="true"><img src="mascot.svg" alt=""><span id="calfSay"></span></div>
 <div id="toast" class="hide" role="status"><span id="tMsg"></span><button id="tUndo">Undo</button></div>
-<script src="app.js?v=28"></script>
+<style>
+/* ---- small and short screens (iPhone SE, fold and flip cover screens) ---- */
+@media (max-width:380px){
+ .wrap{padding:0 12px}
+ .top{padding-top:calc(10px + env(safe-area-inset-top));padding-bottom:10px}
+ .top h1{font-size:24px}
+ .brand{width:28px}#v-home .brand{width:32px}
+ .count{font-size:13px}
+ .gear{width:36px;min-height:36px}.gear svg{width:20px;height:20px}
+ .card{padding:16px;border-radius:26px}
+ #hero{padding:16px 14px 18px}
+ .seg button{font-size:11.5px;padding:0 1px}
+ .seg button b{min-width:15px;height:15px;font-size:10px;margin-left:2px}
+ .days{gap:4px}.ring{max-width:50px}.ring::after{inset:5px}.ring b{font-size:12px}
+ .days strong{font-size:13px}.days span{font-size:11px}
+ .qs b{font-size:17px}.qs span{font-size:11px}
+ .wgrid{gap:8px}.wgrid div{padding:10px}.wgrid b{font-size:18px;overflow-wrap:anywhere}
+ .wrapcard{padding:18px}.wrapcard h2{font-size:22px}
+ .bento{gap:8px}.stat{padding:14px;border-radius:24px}.stat b{font-size:24px}.s1 b{font-size:38px}
+ .yo div b{font-size:20px}
+ .pat{flex-wrap:wrap}.pat i{max-width:none}
+ .ibr{grid-template-columns:4.2em minmax(0,1fr) 2.2em;gap:6px;font-size:13px}
+ .group{padding:2px 14px}
+ nav button{min-width:62px;padding:4px 8px}
+}
+@media (max-width:320px){
+ #v-cal .count,#v-ins .count{display:none}
+ .ends{display:none}
+ .big{font-size:34px}
+ .wgrid{grid-template-columns:minmax(0,1fr)}
+ .days strong{font-size:12px}.days span{display:none}
+ .seg button{font-size:10.5px}
+ .tag{font-size:11px}.tag.br span{font-size:10px}.tag .bn{font-size:17px}
+ nav button{min-width:56px}
+}
+@media (max-height:560px){
+ body{padding-bottom:calc(70px + env(safe-area-inset-bottom))}
+ .top{padding-top:calc(6px + env(safe-area-inset-top));padding-bottom:6px}
+ .top h1{font-size:22px}
+ #hero{padding:12px 12px 14px;border-radius:28px}
+ .gauge{max-width:220px}
+ .big{font-size:30px}.lab{font-size:13px}
+ .ends{display:none}
+ #sub{font-size:13px;margin-top:8px}
+ .seg{margin-top:14px}
+ .wheel{width:min(100%,270px)}
+ nav{bottom:calc(6px + env(safe-area-inset-bottom));padding:4px}
+ nav button{min-height:44px;min-width:58px;font-size:10px;gap:0;padding:2px 8px}
+ nav svg{width:21px;height:21px}
+ #toast{bottom:calc(60px + env(safe-area-inset-bottom));font-size:14px;padding:6px 6px 6px 14px}
+ #toast button{min-height:32px}
+ #calfPop{bottom:calc(64px + env(safe-area-inset-bottom))}#calfPop img{width:64px}
+ #splash img{width:120px}#splash h1{font-size:36px;margin-top:4px}#splash p{font-size:15px}
+}
+@media (max-height:420px){
+ nav button{min-width:50px}
+ nav button{font-size:0}nav svg{width:22px;height:22px}
+ .gauge{max-width:190px}
+}
+</style>
+<script src="app.js?v=29"></script>
 </body>
 </html>
